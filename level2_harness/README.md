@@ -29,7 +29,7 @@ The split tells you where to look when something goes wrong. If the agent picked
 
 ## Why this level
 
-The loop from level 1 works, but it's missing a few things you'd want before using it on a real project. It runs any command it's asked to, keeps going as long as the model keeps asking, and leaves no record of what happened. A **harness** is everything you put around the loop to fix that: what the model is told, what it's allowed to do, when it has to stop, and what gets written down.
+The loop from level 1 works, but it's missing a few things you'd want before using it on a real project. It runs any command it's asked to, keeps going as long as the model keeps asking, and leaves no record of what happened. That loop was already a harness, just a bare-bones one. This level builds out the rest of it: what the model is told, what it's allowed to do, when it has to stop, and what gets written down.
 
 Most of what makes Claude Code good is harness, not model. The same model in a worse harness is a worse agent.
 
@@ -43,7 +43,7 @@ Each run ends with a summary line: turns, tool calls, tokens (including how many
 
 ## What this is
 
-The loop from level 1 moved into `harness/agent.py` and picked up four things: a system prompt in a file, a turn cap, a permission gate on `run_shell`, and a transcript with token counts. The loop itself didn't change at all. The harness is the box around it.
+The loop from level 1 moved into `harness/agent.py` and picked up four things: a system prompt in a file, a turn cap, a permission gate on `run_shell`, and a transcript with token counts. The loop itself didn't change at all. It's now one part of a bigger harness, the outer box in the diagram.
 
 ```mermaid
 flowchart TB
