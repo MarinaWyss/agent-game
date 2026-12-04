@@ -2,7 +2,7 @@
 
 What is Claude Code actually doing when it fixes your bug? And once you build something like it yourself, how do you know if it's any good?
 
-This repo walks through both questions in six small levels. Each level is one folder with one README that tells you what it is, what to type, and what to look for while it runs. You do them in order.
+This repo walks through both questions in six small levels, done in order. Each level is one folder with one README that walks you through it step by step. You can work through it alone, or use the READMEs to teach someone else.
 
 ```
 level0_watch     watch Claude Code do a task; name the loop
@@ -40,13 +40,41 @@ That one failing test is on purpose. It's the bug the agent fixes in every level
 
 ## How to play
 
-Just want the commands, without the explanations? `RUNBOOK.md` has every step in order: what to run, what to open, and what to change.
+There a## How to play
 
-Otherwise, open `level0_watch/README.md` and do what it says. When you're done, open `level1_loop/README.md`. Repeat.
+Two documents work together.
 
-Every level's README has the same sections: **Why this level**, **What this is**, **Type this**, **What to notice**, and **Questions you might have** at the end. I'd suggest keeping the current README open next to your terminal so you never have to think about what's next.
+- **`RUNBOOK.md` is just the steps.** What to run, what to open, and what to change, in order, with no explanations.
+- **Each level's `README.md` explains those steps.** What's happening, why, what to look at, what you should see, and what to take away.
 
-The diagrams are Mermaid. GitHub and Obsidian draw them for you; VS Code needs the "Markdown Preview Mermaid Support" extension.
+**Working alone?** Keep the level's README open next to your terminal and follow its walkthrough. Every **Run** step in it is also in the runbook.
+
+**Teaching someone?** Give them the runbook, and use the README to talk them through each step as they type. The READMEs are written to the person doing the level, so you can read from them directly.
+
+Every level's README has the same sections:
+
+| section | what's in it |
+|---|---|
+| **What we're doing** | the level in a few sentences, with a diagram |
+| **Why** | why this level exists and what it sets up |
+| **Concepts** | the ideas you need, in the order they come up |
+| **The demos** | each thing that gets run, where to find it, and what it shows |
+| **Walkthrough** | the level step by step |
+| **Takeaways** | what you should leave knowing |
+| **Q&A** | common questions, with answers |
+
+Inside a walkthrough, the steps use the same labels:
+
+- **Run** is something to type, straight from `RUNBOOK.md`. (**Change** is the same idea, for an edit to a file.)
+- **Open** is a file to read.
+- **Extra demo** is something that isn't in the runbook. It's optional, and worth the minute.
+- **You should see** is what to expect on screen.
+- **Notice** is what to look for in it.
+- **Think first** is a question to answer before reading on. If you're teaching, ask it.
+
+Sample output in the READMEs comes from real runs. Yours will differ in the details, because the agent doesn't do the same thing twice.
+
+d. GitHub and Obsidian draw them for you; VS Code needs the "Markdown Preview Mermaid Support" extension.
 
 ## Layout
 
@@ -67,7 +95,7 @@ Claude model IDs are pinned snapshots, so your results stay comparable until you
 
 ## Cost
 
-If you follow every "Type this" block, it's roughly 50 to 60 agent runs across all six levels, most of them under 15 turns on a tiny codebase. Every run summary and eval table shows an estimated cost, based on the list prices in `harness/__init__.py`. (Output tokens include the model's thinking, so they'll be higher than the text you see.)
+If you follow every runbook step, it's roughly 50 to 60 agent runs across all six levels, most of them under 15 turns on a tiny codebase. Every run summary and eval table shows an estimated cost, based on the list prices in `harness/__init__.py`. (Output tokens include the model's thinking, so they'll be higher than the text you see.)
 
 Set a spend limit in the Anthropic Console anyway. It's cheap insurance.
 

@@ -1,7 +1,7 @@
-"""The agent loop, plus the harness around it.
+"""The harness: the agent loop, plus what makes it safe, bounded, and observable.
 
-The loop itself is ~20 lines (look for LOOP below). Everything else in this file is
-harness: the things that make the loop safe, bounded, and observable.
+The loop itself is ~20 lines (look for LOOP below). It is the core of the harness.
+Everything else in this file is what level 2 added around it.
 """
 from __future__ import annotations
 

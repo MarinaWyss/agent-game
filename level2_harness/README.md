@@ -2,48 +2,11 @@
 
 **Goal:** name everything around the loop, and feel why each piece is there.
 
-## Agent vs. harness
+_The commands for this level are in the "Level 2" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
 
-Three words get used loosely. In this repo they mean:
+## What we're doing
 
-- The **model** is Claude. It reads the conversation so far and writes one reply. Its only output is text, and a tool request is one kind of text. It keeps nothing between requests.
-- The **harness** is all the code around the model. It builds each request (system prompt, tool list, conversation so far), runs the tools the model asks for, sends the results back, and decides when to stop. Every line of it is ordinary code you can read and change.
-- The **agent** is the two working together: model plus harness. "The agent fixed the bug" means the model chose the steps and the harness carried them out.
-
-For the tool you used in level 0: Claude is the model, Claude Code is the harness, and the two together are the agent.
-
-By that definition, the script you wrote in level 1 was already a harness. It was the smallest one that works: a loop and three tools. This level keeps that loop and adds the parts around it.
-
-| Job | Who does it |
-|---|---|
-| Choose the next step | Model |
-| Write the command or the file contents | Model |
-| Decide whether a command is allowed to run | Harness |
-| Run the command | Harness |
-| Remember the conversation | Harness (the `messages` list) |
-| Decide the task is finished | Model, by replying with no tool request |
-| Stop a run that has gone on too long | Harness (the turn cap) |
-| Record what happened | Harness |
-
-The split tells you where to look when something goes wrong. If the agent picked a bad step, that was the model's choice, and you influence it through what the harness tells it: the system prompt, the tool descriptions, the wording of each result. If a command ran that shouldn't have, or a run never ended, or you can't tell afterward what happened, that's harness code, and you fix it directly.
-
-## Why this level
-
-The loop from level 1 works, but it's missing a few things you'd want before using it on a real project. It runs any command it's asked to, keeps going as long as the model keeps asking, and leaves no record of what happened. A **harness** is everything you put around the loop to fix that: what the model is told, what it's allowed to do, when it has to stop, and what gets written down.
-
-Most of what makes Claude Code good is harness, not model. The same model in a worse harness is a worse agent.
-
-**What to expect.** You run the agent twice. The first time, the harness stops before every shell command and asks `allow? [y/N]`. Say yes once, then say no, and watch what happens. The model gets a `DENIED` result and has to deal with it like any other result. Usually it explains that it couldn't check its fix and tells you how to check it yourself.
-
-The second time, the turn limit is 2. The agent gets as far as reading the files and gets cut off before it changes anything, with `[stopped: max_turns]`.
-
-Each run ends with a summary line: turns, tool calls, tokens (including how many came from the cache), seconds, and an estimated cost.
-
-**Why it matters.** That summary line is what makes level 3 possible. A harness that records what happened is a harness you can measure.
-
-## What this is
-
-The loop from level 1 moved into `harness/agent.py` and picked up four things: a system prompt in a file, a turn cap, a permission gate on `run_shell`, and a transcript with token counts. The loop itself didn't change at all. The harness is the box around it.
+The loop from level 1 moved into `harness/agent.py` and picked up four things: a system prompt in a file, a turn cap, a permission gate on `run_shell`, and a transcript with token counts. The loop itself didn't change at all. It's now one part of a bigger harness, the outer box in the diagram.
 
 ```mermaid
 flowchart TB
@@ -69,81 +32,62 @@ flowchart TB
     LOOP --> O
 ```
 
-## Read the code before you run it
+You run the agent twice. The first time, the harness stops before every shell command and asks `allow? [y/N]`. You say yes once, then no, and watch what the model does with a refusal. The second time, the turn limit is 2, and the agent gets cut off before it changes anything.
 
-A quick tour of four files, in the order to show them. Nothing here calls the API.
+## Why
 
-### `harness/agent.py`: the loop
+The loop from level 1 works, but it's missing a few things you'd want before using it on a real project. It runs any command it's asked to, keeps going as long as the model keeps asking, and leaves no record of what happened. That loop was already a harness, just a bare-bones one. This level builds out the rest of it: what the model is told, what it's allowed to do, when it has to stop, and what gets written down.
 
-- Search for `# harness:`. Those lines are where the harness touches the loop: turn cap, system prompt, tool schemas, prompt caching, permission gate. Everything else is the loop from level 1.
-- `while True` became `for turn in range(1, max_turns + 1)`. That's the whole turn cap.
-- `run_agent()` now returns a `Result`: turns, tool calls, tokens, why it stopped, and the full transcript. Level 1 returned nothing. Levels 3 to 5 grade this object.
+Most of what makes Claude Code good is harness, not model. The same model in a worse harness is a worse agent.
 
-### `harness/tools.py`: what the model is allowed to do
+Each run ends with a summary line: turns, tool calls, tokens, seconds, and an estimated cost. That summary line is what makes level 3 possible. A harness that records what happened is a harness you can measure.
 
-- `execute_tool()` calls `confirm(command)` before any shell command. If that returns `False`, nothing runs and the model gets `DENIED` as its result.
-- `_safe_path()` keeps `read_file` and `write_file` inside `workspace/`.
-- Shell commands time out after 60 seconds, and any error comes back as text starting with `ERROR`. The model reacts to it and the loop keeps going.
+## Concepts
 
-### `harness/SYSTEM.md`: what the model is told
+### Agent vs. harness
 
-- Six lines, kept in a file so you can swap the prompt without touching code. Level 5 changes one line of it.
+Three words get used loosely. In this repo they mean:
 
-### `level2_harness/run.py`: the settings
+- The **model** is Claude. It reads the conversation so far and writes one reply. Its only output is text, and a tool request is one kind of text. It keeps nothing between requests.
+- The **harness** is all the code around the model. It builds each request (system prompt, tool list, conversation so far), runs the tools the model asks for, sends the results back, and decides when to stop. Every line of it is ordinary code you can read and change.
+- The **agent** is the two working together: model plus harness. "The agent fixed the bug" means the model chose the steps and the harness carried them out.
 
-- Resets the workspace, then calls `run_agent()` with your flags: `--max-turns`, `--yolo` (skip the permission prompt), `--system`, and `--no-reset`.
+For the tool from level 0: Claude is the model, Claude Code is the harness, and the two together are the agent.
 
-### See the gate and the sandbox without the model
+By that definition, the script from level 1 was already a harness. It was the smallest one that works: a loop and three tools. This level keeps that loop and adds the parts around it.
 
-`execute_tool()` is an ordinary function. From the repo root, start `python` and call it yourself:
+| Job | Who does it |
+|---|---|
+| Choose the next step | Model |
+| Write the command or the file contents | Model |
+| Decide whether a command is allowed to run | Harness |
+| Run the command | Harness |
+| Remember the conversation | Harness (the `messages` list) |
+| Decide the task is finished | Model, by replying with no tool request |
+| Stop a run that has gone on too long | Harness (the turn cap) |
+| Record what happened | Harness |
+
+The split tells you where to look when something goes wrong. If the agent picked a bad step, that was the model's choice, and you influence it through what the harness tells it: the system prompt, the tool descriptions, the wording of each result. If a command ran that shouldn't have, or a run never ended, or you can't tell afterward what happened, that's harness code, and you fix it directly.
+
+### How the harness decides whether a command may run
+
+It calls a function and does what the function says. In `harness/tools.py`:
 
 ```python
-from harness import WORKSPACE
-from harness.tools import execute_tool, always_allow
-
-# The path sandbox refuses to leave the workspace
-execute_tool("read_file", {"path": "../.env.example"}, WORKSPACE, always_allow)
-# 'ERROR: ValueError: path escapes workspace: ../.env.example'
-
-# The shell reads the same file with no trouble
-execute_tool("run_shell", {"command": "cat ../.env.example"}, WORKSPACE, always_allow)
-# 'exit code 0\n# Copy to .env and fill in. ...'
-
-# A confirm function that always says no
-execute_tool("run_shell", {"command": "ls"}, WORKSPACE, lambda command: False)
-# 'DENIED: the user did not allow this command. Do not retry it. ...'
+if name == "run_shell":
+    if not confirm(args["command"]):
+        return "DENIED: the user did not allow this command. ..."
 ```
 
-Each string that comes back is exactly what the model would get as a `tool_result`.
+`confirm` is any function that takes the command string and returns true or false. This repo ships two: `ask_in_terminal`, which asks the person at the keyboard, and `always_allow`, which says yes to everything. A list of allowed commands or blocked commands would be a third function with the same shape.
 
-## Type this
+Three things to take from that:
 
-`run.py` resets the workspace for you at the start of every run, so there's no `python -m harness.workspace` step here. The failing test comes back each time, which is also why you can run the two commands below back to back. To keep whatever the last run left behind, add `--no-reset`.
+- The check happens after the model has written the command and before anything runs.
+- The model has no say in it. It only finds out when it receives real output or the `DENIED` text.
+- No second model is involved. The policy is ordinary code, plus a person when the code asks.
 
-```
-python level2_harness/run.py "Run the tests and fix whatever fails."
-```
-
-When it asks to run `pytest`, say **y**. When it asks a second time, say **n** and see what the agent does with a denial.
-
-Then try the cap:
-
-```
-python level2_harness/run.py --max-turns 2 "Run the tests and fix whatever fails."
-```
-
-Then open `harness/SYSTEM.md` and read it. It's six lines. This file is the thing you'll change in level 5.
-
-## What to notice
-
-- **Permission gate.** The model asked, the harness said no, and the model got a `DENIED` tool result (with `is_error: true`) and had to cope. That's how Claude Code's permission prompts work too. It's also why `--dangerously-skip-permissions` is a harness flag: it's an alias for `--permission-mode bypassPermissions`, and it has nothing to do with the model.
-- **Turn cap.** Agents will happily loop forever on a task they can't finish. The cap is the cheapest safety feature there is. Claude Code has `--max-turns` and `--max-budget-usd` in print mode (`claude -p`); interactive sessions rely on you plus context limits.
-- **System prompt.** The model's "personality" as a coding agent lives here, in the CLAUDE.md from level 0, and in the tool descriptions. Change the words and you change the agent. There's no code path for "be careful."
-- **Path sandbox** (`_safe_path` in `tools.py`). The model can't `read_file("../../.env")`. So how would you get around it anyway? `run_shell` with `cat ../../.env`. A sandbox is only as good as its weakest tool, which is why real harnesses sandbox the shell too.
-- **Transcript and tokens.** You can't evaluate what you didn't record. Every eval in levels 3 to 5 reads the `Result` object this harness produces. The summary line shows input tokens, how many of those came from the prompt cache, output tokens (which include the model's thinking), and an estimated cost.
-- **Prompt caching.** `cache_control={"type": "ephemeral"}` on the request caches the growing conversation, so each turn re-reads the history at a fraction of the price. Look at the `from cache` number on turn 3 or 4. That's the answer to "doesn't resending everything every turn get expensive?"
-
-## Reading the output
+### How to read the output
 
 Here's a real run of the first command, where the second `pytest` was denied:
 
@@ -180,19 +124,122 @@ task:          Run the tests and fix whatever fails.
 
 - **`[turn N]`** is one trip around the loop: one call to the model, plus whatever tools it asked for. Five turns here, with six tool calls, because turn 2 asked for three files at once.
 - **`->` is a request and `<-` is its result.** The harness only prints the first line of each result (cut at 120 characters) to keep the log readable. That's why the `DENIED` message ends mid-word. The model got the full text.
-- **`allow? [y/N]`** is the gap between the request and the result, made visible. Nothing has run yet at that point. Your answer decides whether the model gets real output or a `DENIED` message.
+- **`allow? [y/N]`** is the gap between the request and the result, made visible. Nothing has run yet at that point. The answer decides whether the model gets real output or a `DENIED` message.
 - **`agent:`** lines are the model's own text. Turn 5 has text and no request, so the loop ends there.
 - **The summary line**, piece by piece:
   - `5 turns, 6 tool calls`: five trips around the loop, six tools run (or denied).
   - `7,970 in`: input tokens across all five calls. It's that high because every call resends the whole conversation so far.
   - `(5,647 from cache)`: how much of that input was read from the prompt cache instead of processed fresh, which costs a fraction of the price.
   - `953 out`: output tokens, including the model's hidden thinking.
-  - `38s`: wall-clock time, including however long you took to type `y` and `n`.
+  - `38s`: wall-clock time, including however long it took to type `y` and `n`.
   - `~$0.016`: an estimate from the list prices in `harness/__init__.py`.
 
-When you run it with `--max-turns 2`, it stops right after turn 2 with `[stopped: max_turns]`. The model had read everything it needed and was about to write the fix. It never got the chance, and it never got to say why it stopped, either. A turn cap is blunt like that.
+## The demos
 
-## Questions you might have
+| demo | where it is | what it shows |
+|---|---|---|
+| Calling `execute_tool()` by hand | extra, not in the runbook | the path sandbox blocking a file, the shell reading it anyway, and a denial, all without the model |
+| A run with the permission gate: yes, then no | in the runbook | the model asks, the harness decides, and a refusal is just another result the model has to handle |
+| A run with `--max-turns 2` | in the runbook | the harness can stop the agent, and the agent doesn't get to finish or explain |
+| Reading `harness/SYSTEM.md` | in the runbook | the agent's instructions are six lines of plain text in a file |
+
+## Walkthrough
+
+### Step 1: Tour the code
+
+A quick tour of four files, in the order to read them. Nothing here calls the API.
+
+**Open:** `harness/agent.py`, the loop.
+
+- Search for `# harness:`. Those lines mark what this level added: turn cap, system prompt, tool schemas, prompt caching, permission gate. Everything else is the loop from level 1.
+- `while True` became `for turn in range(1, max_turns + 1)`. That's the whole turn cap.
+- `run_agent()` now returns a `Result`: turns, tool calls, tokens, why it stopped, and the full transcript. Level 1 returned nothing. Levels 3 to 5 grade this object.
+
+**Open:** `harness/tools.py`, what the model is allowed to do.
+
+- `execute_tool()` calls `confirm(command)` before any shell command. If that returns `False`, nothing runs and the model gets `DENIED` as its result.
+- `_safe_path()` keeps `read_file` and `write_file` inside `workspace/`.
+- Shell commands time out after 60 seconds, and any error comes back as text starting with `ERROR`. The model reacts to it and the loop keeps going.
+
+**Open:** `harness/SYSTEM.md`, what the model is told.
+
+- Six lines, kept in a file so the prompt can be swapped without touching code. Level 5 changes one line of it.
+
+**Open:** `level2_harness/run.py`, the settings.
+
+- Resets the workspace, then calls `run_agent()` with the flags: `--max-turns`, `--yolo` (skip the permission prompt), `--system`, and `--no-reset`.
+
+### Step 2: Extra demo, the gate and the sandbox without the model
+
+`execute_tool()` is an ordinary function. From the repo root, start `python` and call it yourself:
+
+```python
+from harness import WORKSPACE
+from harness.tools import execute_tool, always_allow
+
+# The path sandbox refuses to leave the workspace
+execute_tool("read_file", {"path": "../.env.example"}, WORKSPACE, always_allow)
+# 'ERROR: ValueError: path escapes workspace: ../.env.example'
+
+# The shell reads the same file with no trouble
+execute_tool("run_shell", {"command": "cat ../.env.example"}, WORKSPACE, always_allow)
+# 'exit code 0\n# Copy to .env and fill in. ...'
+
+# A confirm function that always says no
+execute_tool("run_shell", {"command": "ls"}, WORKSPACE, lambda command: False)
+# 'DENIED: the user did not allow this command. Do not retry it. ...'
+```
+
+Each string that comes back is exactly what the model would get as a `tool_result`. The first two calls together show that a sandbox is only as strong as its weakest tool. The third shows the whole permission system: a function said no, so nothing ran.
+
+### Step 3: Run it with the permission gate
+
+**Run:**
+
+```
+python level2_harness/run.py "Run the tests and fix whatever fails."
+```
+
+At the first `allow? [y/N]`, type `y`. At the second, type `n`.
+
+**Before you start:** this has to run in your own terminal, not inside Claude Code. The prompt uses `input()`, which waits forever when nobody can type. There's no reset step, because `run.py` resets the workspace itself at the start of every run. The failing test comes back each time. (`--no-reset` keeps whatever the last run left behind.)
+
+**You should see:** a run like the one in "How to read the output" above. The notes there explain each line.
+
+**Notice:** what the model does after the `n`. It gets a `DENIED` result and has to deal with it like any other result. Usually it explains that it couldn't check its fix and says how to check it by hand.
+
+### Step 4: Run it with a turn cap of 2
+
+**Run:**
+
+```
+python level2_harness/run.py --max-turns 2 "Run the tests and fix whatever fails."
+```
+
+At `allow? [y/N]`, type `y`.
+
+**You should see:** it stops right after turn 2 with `[stopped: max_turns]` on the summary line.
+
+The model had read everything it needed and was about to write the fix. It never got the chance, and it never got to say why it stopped, either. A turn cap is blunt like that.
+
+### Step 5: Read the system prompt
+
+**Open:** `harness/SYSTEM.md`
+
+**Notice:** it's six lines. The last rule ("No tool call in that final message") matches the loop's exit condition: the run ends on the first reply with no tool request, so the prompt tells the model how to finish.
+
+This file is the thing that gets changed in level 5.
+
+## Takeaways
+
+- **Permission gate.** The model asked, the harness said no, and the model got a `DENIED` tool result (with `is_error: true`) and had to cope. That's how Claude Code's permission prompts work too. It's also why `--dangerously-skip-permissions` is a harness flag: it's an alias for `--permission-mode bypassPermissions`, and it has nothing to do with the model.
+- **Turn cap.** Agents will happily loop forever on a task they can't finish. The cap is the cheapest safety feature there is. Claude Code has `--max-turns` and `--max-budget-usd` in print mode (`claude -p`); interactive sessions rely on you plus context limits.
+- **System prompt.** The model's "personality" as a coding agent lives here, in the CLAUDE.md from level 0, and in the tool descriptions. Change the words and you change the agent. There's no code path for "be careful."
+- **Path sandbox** (`_safe_path` in `tools.py`). The model can't `read_file("../../.env")`. So how would you get around it anyway? `run_shell` with `cat ../../.env`. A sandbox is only as good as its weakest tool, which is why real harnesses sandbox the shell too.
+- **Transcript and tokens.** You can't evaluate what you didn't record. Every eval in levels 3 to 5 reads the `Result` object this harness produces. The summary line shows input tokens, how many of those came from the prompt cache, output tokens (which include the model's thinking), and an estimated cost.
+- **Prompt caching.** `cache_control={"type": "ephemeral"}` on the request caches the growing conversation, so each turn re-reads the history at a fraction of the price. Look at the `from cache` number on turn 3 or 4. That's the answer to "doesn't resending everything every turn get expensive?"
+
+## Q&A
 
 **The tests failed, so why does turn 1 say `exit code 0`?**
 Good catch. The command was `python -m pytest -q 2>&1 | tail -40; ls`, and the exit code belongs to the last thing that ran, which is `ls`. `ls` worked fine, so: 0. The pytest failure is still in the output, and the model read it there (the harness only printed the first line for you). The lesson is that exit codes from shell pipelines can't be trusted. That's why the level 3 checks run `pytest` directly and look at its exit code, instead of trusting whatever the agent ran.
@@ -208,6 +255,9 @@ It saw the file in the `ls` output and decided it looked relevant. Nothing in th
 
 **How does the model know a tool failed?**
 In this harness, two ways. The result text starts with `ERROR` or `DENIED`, with an explanation of what to do instead, and the `tool_result` carries `is_error: true`. I'd write error messages for the model the way you'd write them for a junior colleague: what went wrong and what to try next, not just "failed."
+
+**How do real harnesses decide what's allowed, if nobody wants to type `y` all day?**
+They replace "ask every time" with rules, so a person is only asked about the uncertain cases. The usual pieces are an allow list of commands that run without asking, a deny list of commands that are always refused, a fallback of asking the human, and a sandbox that limits what an approved command can reach. Claude Code works along these lines, with permission rules per tool and per command pattern. In this repo, a rule would be a third `confirm` function, a few lines long.
 
 **Isn't `run_shell` with `shell=True` kind of a giant hole?**
 Yes. The model can run anything the process can. The path sandbox on `read_file` and `write_file` is basically decorative as long as `run_shell` exists. That's the honest state of this harness, and it's why real ones run tools in containers, use allow and deny lists (like Claude Code's permission rules), or both. The permission gate here is the tiniest possible version of that idea.
