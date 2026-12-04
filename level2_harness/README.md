@@ -10,6 +10,8 @@ Three words get used loosely. In this repo they mean:
 - The **harness** is all the code around the model. It builds each request (system prompt, tool list, conversation so far), runs the tools the model asks for, sends the results back, and decides when to stop. Every line of it is ordinary code you can read and change.
 - The **agent** is the two working together: model plus harness. "The agent fixed the bug" means the model chose the steps and the harness carried them out.
 
+For the tool you used in level 0: Claude is the model, Claude Code is the harness, and the two together are the agent.
+
 By that definition, the script you wrote in level 1 was already a harness. It was the smallest one that works: a loop and three tools. This level keeps that loop and adds the parts around it.
 
 | Job | Who does it |
