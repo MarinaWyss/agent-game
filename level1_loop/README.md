@@ -12,6 +12,9 @@ The thing that surprises most people is how little there is. One API call inside
 
 It's also rough on purpose. There's no turn limit, no permission check, and every shell command just runs. Don't fix that here (that's what level 2 is for).
 
+> [!WARNING]
+> This agent can do real damage to your computer. `run_shell` hands whatever the model writes straight to your shell, running as you, and no code checks the command first. Something like `rm -rf ~` would go through. On a task like "fix the failing test" that's very unlikely, because the model has no reason to do it, but the model's judgment is the only thing in the way. Stick to the task in this README. If you want to try other tasks, do it in a container or on a machine you don't mind breaking.
+
 **Why it matters.** Once you've written the loop, every agent product gets easier to read. You can ask the same three questions of any of them: what tools does it have, what does it do with the results, and when does it stop?
 
 ## What this is
