@@ -135,7 +135,7 @@ The agent wrote its own tests. Those prove its code matches its own understandin
 
 ### Step 4: Read `log_line_count/check.py`
 
-**Open:** `level3_evals/tasks/log_line_count/check.py`. (This one isn't in the runbook's list.)
+**Open:** `level3_evals/tasks/log_line_count/check.py`.
 
 **Notice:** it computes the right answer from the original log and compares it to what the agent wrote. That's the simplest grader there is: exact match.
 
