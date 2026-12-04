@@ -85,6 +85,12 @@ python level1_loop/solution/agent.py "Run the tests and fix whatever fails."
 
 ## Level 2: The harness
 
+**Open:**
+- `harness/agent.py` (search for `# harness:`)
+- `harness/tools.py`
+- `harness/SYSTEM.md`
+- `level2_harness/run.py`
+
 Run these in your own terminal, not inside Claude Code.
 
 ```
@@ -109,6 +115,12 @@ At `allow? [y/N]`, type `y`.
 python level3_evals/run_evals.py --n 3 --quiet
 ```
 
+**Open** while it runs:
+- `level3_evals/tasks/fix_failing_test/check.py`
+- `level3_evals/tasks/add_parse_date/check.py`
+- `level3_evals/tasks/log_line_count/check.py`
+- `level3_evals/run_evals.py` (find `run_one()`)
+
 Wait for the table. Then list any failures:
 
 ```
@@ -117,9 +129,7 @@ python -c "import json,sys; d=json.load(open(sys.argv[1])); [print(r['task'], r[
 
 (No output means nothing failed.)
 
-**Open:**
-- `level3_evals/tasks/fix_failing_test/check.py`
-- `level3_evals/tasks/add_parse_date/check.py`
+**Open:** the newest file in `level3_evals/results/`
 
 ---
 
