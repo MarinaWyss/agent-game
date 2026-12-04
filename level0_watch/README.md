@@ -2,11 +2,24 @@
 
 **Goal:** watch Claude Code do a task and name the four steps it repeats.
 
-_The commands for this level are in the "Level 0" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
+_Read the intro and the walkthrough straight through. The commands are in the "Level 0" section of `RUNBOOK.md`. The reference section and the Q&A at the bottom are there for when a question comes up._
 
-## What we're doing
+## Intro
 
-You start Claude Code inside the toy project, give it one small task, and watch it work. As the transcript scrolls, you match each thing it does to this diagram:
+People call Claude Code "an agent," and that word gets used for a lot of things right now. In this repo it means something specific.
+
+A **model** on its own is text in, text out. You send it a conversation, and it sends back the next message. It can't run your tests or open a file.
+
+An **agent** is a model plus a program that acts for it. That program is called a **harness**. It gives the model a list of tools, runs the ones the model asks for, and sends back what happened. The model does the deciding. The program does the doing.
+
+That program is a loop, and the loop is surprisingly small:
+
+1. Send the task and the conversation so far to the model.
+2. The model replies. If it wants something done, the reply asks for a tool.
+3. The program runs the tool.
+4. The result goes into the conversation, and it's back to step 1.
+
+It stops when the model replies without asking for anything.
 
 ```mermaid
 flowchart LR
@@ -16,68 +29,7 @@ flowchart LR
     B -->|"plain text, no tool call"| D[Done]
 ```
 
-Claude Code is a loop. It asks the model what to do, the model asks for a tool, Claude Code runs the tool and sends back the result, and the model decides again. It stops when the model answers without asking for a tool. Everything else (permissions, the CLAUDE.md file, context management) is scaffolding around that loop.
-
-## Why
-
-People call Claude Code "an agent," and that word gets used for a lot of things right now. Before building or measuring one, it helps to see what an agent actually does, step by step, on a task small enough to follow.
-
-So in this level you just watch. In level 1 you build the same loop yourself in about 70 lines. Everything after that is about the box around the loop, and how to tell whether it's any good.
-
-## Concepts
-
-### Model, agent, harness
-
-A **model** on its own is a text-in, text-out function. You send it a conversation, and it sends back the next message. It can't run your tests, open a file, or check whether its answer worked. A chatbot is a model plus a chat window: it answers, and then it waits for you.
-
-An **agent** is a model plus a program that lets it act and see what happened. That program is called a **harness**. The program gives the model a list of tools ("you can run a shell command," "you can read a file"). When the model replies with "run `pytest`," the program runs `pytest` and sends the output back as the next message. Then it asks the model again, and keeps going until the model replies without asking for anything.
-
-The model does the deciding. The program does the doing, and it also decides what the model is allowed to do. The program's deciding is ordinary code. It checks each request against rules you set (which tools and commands are allowed) and stops to ask you when no rule covers one, so no second model is needed.
-
-That program is a loop, and the loop is surprisingly small. Claude Code is that loop plus a _lot_ of careful engineering around it: well-designed tools, permission prompts, CLAUDE.md files, context management.
-
-### The four steps
-
-Underneath all of that, it's the same four steps over and over:
-
-1. The program sends the task and the conversation so far to the model.
-2. The model replies. If it wants something done, the reply asks for a tool.
-3. The program runs the tool.
-4. The result is added to the conversation, and it goes back to step 1.
-
-The loop ends when the model's reply has no tool request in it.
-
-### The three kinds of lines in the transcript
-
-The output mixes three kinds of lines. Once you can tell them apart, you can see the loop.
-
-```
-I'll run the test suite first to see what's failing.      <- the model talking
-
-⏺ Bash(python -m pytest -q 2>&1 | tail -40)               <- the model ASKING for a tool
-  .F..                                       [100%]       <- what Claude Code ran and sent back
-  FAILED test_utils.py::test_slugify_lowercases ...
-  1 failed, 3 passed in 0.02s
-
-One failure: slugify doesn't lowercase. I'll look at       <- the model again, having read the result
-the source and the tests.
-
-⏺ Bash(ls && cat utils.py test_utils.py)                   <- next request: one more trip around the loop
-```
-
-- **A `⏺` line is a request, not an action.** The model can't run anything. Its reply contains a structured message that basically says "please call the `Bash` tool with this command." The `⏺` line is Claude Code showing that request: the tool name, with the arguments in parentheses.
-- **The indented text under a `⏺` line is the tool result.** Claude Code ran the command itself, captured the output, and added it to the conversation as the next message. That's the arrow from "Run the tool" back to the start of the diagram.
-- **Plain sentences are the model's own text.** It writes one before each request because `workspace/CLAUDE.md` tells it to. Notice how each sentence reacts to the result just above it. It only decides what to do next after it has seen what happened.
-- **The last message has no `⏺` line after it.** That's the "plain text, no tool call" exit. The model stopped asking, so the loop stopped.
-
-So each `⏺` line plus its result is one trip around the diagram. Count them and you've counted the loop.
-
-## The demos
-
-| demo | where it is | what it shows |
-|---|---|---|
-| Claude Code fixing the failing test | in the runbook | the loop, live: request, result, next request, until a reply with no request |
-| Reading `workspace/CLAUDE.md` | in the runbook | why Claude Code ran the tests first and narrated each step: a file told it to |
+In this level we just watch. We give Claude Code one small task and follow the loop as it goes around.
 
 ## Walkthrough
 
@@ -121,7 +73,13 @@ Claude Code may ask permission before it runs a shell command or edits a file. S
 
 The details will vary. It might read both files at once, or make the edit with `sed` through `Bash` instead of `Edit`. The shape stays the same, though: run the tests, look, change, run the tests again, stop. Each numbered step is one trip around the diagram.
 
-**As it goes:** name each line using "The three kinds of lines" above. This one is the model talking. That `⏺` is a request. That indented block is the result Claude Code sent back. Then count the `⏺` lines.
+**As it goes,** sort each line into one of three kinds:
+
+- A plain sentence is the model talking.
+- A `⏺` line is the model _asking_ for a tool. Nothing has run yet.
+- The indented text under a `⏺` line is the result Claude Code sent back.
+
+Each `⏺` line plus its result is one trip around the diagram, so count them. The last message has no `⏺` after it. That's the exit: the model stopped asking, so the loop stopped.
 
 **If its first move is `ls` on a folder full of `level*` directories, or it reads the top-level `README.md`,** it was started in the repo root. Quit (`/exit`), `cd workspace`, and start again. (It's also a nice little preview of level 2: same model, same task, different context, different behavior.)
 
@@ -156,7 +114,53 @@ You need to be back in the repo root for level 1.
 - **The conversation is the agent's memory.** The model keeps nothing between requests, so every result has to be fed back in.
 - **`CLAUDE.md` shapes behavior.** It's instructions loaded into the context at the start, and it's the part the user controls.
 
-## If the run goes sideways
+Next, level 1: we saw the loop from the outside, and Claude Code's own code stayed hidden. So we build the loop ourselves.
+
+## Reference
+
+### Model, agent, harness
+
+A **model** on its own is a text-in, text-out function. You send it a conversation, and it sends back the next message. It can't run your tests, open a file, or check whether its answer worked. A chatbot is a model plus a chat window: it answers, and then it waits for you.
+
+An **agent** is a model plus a program that lets it act and see what happened. That program is called a **harness**. The program gives the model a list of tools ("you can run a shell command," "you can read a file"). When the model replies with "run `pytest`," the program runs `pytest` and sends the output back as the next message. Then it asks the model again, and keeps going until the model replies without asking for anything.
+
+The model does the deciding. The program does the doing, and it also decides what the model is allowed to do. The program's deciding is ordinary code. It checks each request against rules you set (which tools and commands are allowed) and stops to ask you when no rule covers one, so no second model is needed.
+
+That program is a loop, and the loop is surprisingly small. Claude Code is that loop plus a _lot_ of careful engineering around it: well-designed tools, permission prompts, CLAUDE.md files, context management.
+
+### The three kinds of lines in the transcript
+
+The output mixes three kinds of lines. Once you can tell them apart, you can see the loop.
+
+```
+I'll run the test suite first to see what's failing.      <- the model talking
+
+⏺ Bash(python -m pytest -q 2>&1 | tail -40)               <- the model ASKING for a tool
+  .F..                                       [100%]       <- what Claude Code ran and sent back
+  FAILED test_utils.py::test_slugify_lowercases ...
+  1 failed, 3 passed in 0.02s
+
+One failure: slugify doesn't lowercase. I'll look at       <- the model again, having read the result
+the source and the tests.
+
+⏺ Bash(ls && cat utils.py test_utils.py)                   <- next request: one more trip around the loop
+```
+
+- **A `⏺` line is a request, not an action.** The model can't run anything. Its reply contains a structured message that basically says "please call the `Bash` tool with this command." The `⏺` line is Claude Code showing that request: the tool name, with the arguments in parentheses.
+- **The indented text under a `⏺` line is the tool result.** Claude Code ran the command itself, captured the output, and added it to the conversation as the next message. That's the arrow from "Run the tool" back to the start of the diagram.
+- **Plain sentences are the model's own text.** It writes one before each request because `workspace/CLAUDE.md` tells it to. Notice how each sentence reacts to the result just above it. It only decides what to do next after it has seen what happened.
+- **The last message has no `⏺` line after it.** That's the "plain text, no tool call" exit. The model stopped asking, so the loop stopped.
+
+So each `⏺` line plus its result is one trip around the diagram. Count them and you've counted the loop.
+
+### The demos
+
+| demo | where it is | what it shows |
+|---|---|---|
+| Claude Code fixing the failing test | in the runbook | the loop, live: request, result, next request, until a reply with no request |
+| Reading `workspace/CLAUDE.md` | in the runbook | why Claude Code ran the tests first and narrated each step: a file told it to |
+
+### If the run goes sideways
 
 Reset with `python -m harness.workspace` from the repo root and try once more. If it does something weird, that's worth a look too. The loop is the same; the model just made a different choice. Then move on to level 1, where you build the loop yourself and it's fully under your control.
 

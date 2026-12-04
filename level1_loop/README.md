@@ -2,11 +2,15 @@
 
 **Goal:** a working coding agent in ~70 lines.
 
-_The commands for this level are in the "Level 1" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
+_Read the intro and the walkthrough straight through. The commands are in the "Level 1" section of `RUNBOOK.md`. The reference section and the Q&A at the bottom are there for when a question comes up._
 
-## What we're doing
+## Intro
 
-`level1_loop/agent.py` has three tools defined and a function that runs them. The loop itself is a TODO, with the steps spelled out in comments. You hand the TODO to Claude Code, it fills in about 30 lines, and then you run your own agent on the same task from level 0 and compare.
+In level 0 we watched the loop from the outside. We saw requests and results go by, but Claude Code's own code stayed hidden.
+
+So now we build the loop ourselves, in one file, where nothing is hidden. The surprise is how little there is: one API call inside a `while` loop, a check for whether the model asked for a tool, a function that runs the tool, and a list of messages that grows every turn.
+
+The file already has three tools and a function that runs them. The loop is a TODO. We'll hand that TODO to Claude Code, then run our own agent on the same bug as level 0.
 
 ```mermaid
 flowchart TB
@@ -21,24 +25,106 @@ flowchart TB
     R -->|tool_result| L
 ```
 
-## Why
+## Walkthrough
 
-Level 0 showed the loop from the outside. You saw requests and results go by, but Claude Code's own code stayed hidden. In this level you write the loop yourself, so nothing is hidden.
+### Step 1: Read the file before anything is written
 
-The thing that surprises most people is how little there is. One API call inside a `while` loop, a check for whether the model asked for a tool, a function that runs the tool, and a list of messages that grows every turn. That's it. There's no planner, no memory store, no special "agent" API. It's the same model you'd chat with; the loop is what turns it into an agent.
+**Open:** `level1_loop/agent.py`, scrolled to the `TODO`.
 
-Once you've written the loop, every agent product gets easier to read. You can ask the same three questions of any of them: what tools does it have, what does it do with the results, and when does it stop?
+The file has three parts:
 
-## Before you run it: a safety note
+- `TOOLS`: three descriptions (`read_file`, `write_file`, `run_shell`). This is all the model ever learns about the tools.
+- `run_tool()`: the Python that actually does each one.
+- `run_agent()`: the loop, which is the TODO.
 
-The agent in this level is rough on purpose. There's no turn limit, no permission check, and every shell command just runs. Don't fix that here (that's what level 2 is for).
+Read the six numbered steps in the TODO comment. They are the level 0 diagram, written as instructions.
+
+**Notice** two of them:
+
+- Step 2 says to append the reply _exactly as returned_. The reply can contain thinking blocks that the API needs to get back unchanged.
+- Step 6 says all the results go back in _one_ turn. The model may ask for several tools at once, and every request needs its result.
+
+**Notice:** `messages = [{"role": "user", "content": task}]`. At the start, the whole conversation is the task you type on the command line.
+
+### Step 2: Start Claude Code in the repo root
+
+**Run:**
+
+```
+python -m harness.workspace
+claude
+```
+
+The reset makes the test fail again. This time Claude Code starts in the repo root, not in `workspace/`, because the file it needs to edit lives in `level1_loop/`.
+
+### Step 3: Have Claude Code write the loop
+
+**Run:** type into Claude Code:
+
+```
+Fill in the TODO in level1_loop/agent.py. Follow the numbered steps in the comment exactly. Don't change anything else in the file.
+```
+
+**You should see:** Claude Code read the file and edit it, replacing the `raise NotImplementedError` with a loop (usually `while True:`).
+
+Notice what just happened. An agent wrote an agent, by following six steps in a comment.
+
+### Step 4: Read what it wrote
+
+**Run:** type `/exit` to leave Claude Code.
+
+**Extra demo, not in the runbook:**
+
+```
+git diff level1_loop/agent.py
+```
+
+**Notice:** find each of the six steps in the new lines. The API call. The `messages.append` with `response.content`. The `stop_reason` check. The loop over blocks that calls `run_tool()`. The single `messages.append` with all the results.
+
+There's no magic layer. The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
+
+### Step 5: Run your agent
+
+One thing before we run it. This agent has no turn limit and no permission check, and every shell command just runs.
 
 > [!WARNING]
 > This agent can do real damage to your computer. `run_shell` hands whatever the model writes straight to your shell, running as you, and no code checks the command first. Something like `rm -rf ~` would go through. On a task like "fix the failing test" that's very unlikely, because the model has no reason to do it, but the model's judgment is the only thing in the way. Stick to the task in the runbook. If you want to try other tasks, do it in a container or on a machine you don't mind breaking.
 
-Read this before you run the agent. It's also the best possible setup for level 2.
+**Run:**
 
-## Concepts
+```
+python level1_loop/agent.py "Run the tests and fix whatever fails."
+```
+
+**You should see:** pretty much the same story as level 0: run the tests, read the files, write the fix, run the tests again, summarize. It fixes the same bug in about five turns. The output is a lot plainer than Claude Code's: the model's text, plus one line for each tool it asks for. A `>` line is a request, the same thing as a `⏺` line in level 0. Plain lines are the model's text. The tool results aren't printed, though the model still gets them.
+
+**If the build stalled or the script errors:** run the finished version instead.
+
+```
+python level1_loop/solution/agent.py "Run the tests and fix whatever fails."
+```
+
+### Step 6: Compare with level 0
+
+**Think first:** what did Claude Code do in level 0 that this agent didn't? Some answers:
+
+- It used `Edit` where this one used `write_file`. Claude Code has a dozen tools tuned for code, and this agent has three generic ones. Same loop, better tools.
+- It followed `CLAUDE.md` from the first step. This agent only found the file through `ls`, partway in.
+- It could stop and ask permission before acting.
+
+**Think first:** what's missing from this agent? (The usual answers: no limit on turns, `run_shell` runs anything with no questions asked, and there's barely a system prompt. All correct, and all level 2.)
+
+## Takeaways
+
+- There's no magic layer. A `while` loop is all it takes to turn a model into an agent.
+- The `messages` list is the agent's only memory, and it grows every turn.
+- The model decides when it's finished. The loop ends on the first reply with no tool request.
+- A tool is a schema the model sees, plus a function your code runs.
+- Any agent product can be read with three questions: what tools does it have, what does it do with the results, and when does it stop?
+
+Next, level 2: this agent runs any command, never has to stop, and keeps no record. Fixing that is what a harness is for.
+
+## Reference
 
 ### The three parts of `agent.py`
 
@@ -87,7 +173,7 @@ I missed two steps in `CLAUDE.md`. ...
 
 There's no turn counter here either, so you can't see where one trip around the loop ends and the next begins. Level 2 adds that.
 
-## The demos
+### The demos
 
 | demo | where it is | what it shows |
 |---|---|---|
@@ -95,84 +181,7 @@ There's no turn counter here either, so you can't see where one trip around the 
 | Your own agent fixes the failing test | in the runbook | the same behavior as Claude Code in level 0, from code you can read end to end |
 | `git diff level1_loop/agent.py` | extra, not in the runbook | exactly which lines were added, to walk through against the six steps |
 
-## Walkthrough
-
-### Step 1: Read the file before anything is written
-
-**Open:** `level1_loop/agent.py`, scrolled to the `TODO`.
-
-**Read it top to bottom:** `SYSTEM` (the whole system prompt is one sentence), `TOOLS`, `run_tool()`, then the TODO comment in `run_agent()`.
-
-"The three parts of `agent.py`" above explains what you're looking at. Then read the six TODO steps and connect each one to the level 0 diagram.
-
-**Notice:** `messages = [{"role": "user", "content": task}]`. At the start, the whole conversation is the task you type on the command line.
-
-### Step 2: Start Claude Code in the repo root
-
-**Run:**
-
-```
-python -m harness.workspace
-claude
-```
-
-The reset makes the test fail again. This time Claude Code starts in the repo root, not in `workspace/`, because the file it needs to edit lives in `level1_loop/`.
-
-### Step 3: Have Claude Code write the loop
-
-**Run:** type into Claude Code:
-
-```
-Fill in the TODO in level1_loop/agent.py. Follow the numbered steps in the comment exactly. Don't change anything else in the file.
-```
-
-**You should see:** Claude Code read the file and edit it, replacing the `raise NotImplementedError` with a loop (usually `while True:`).
-
-Notice what just happened. An agent wrote an agent, by following six steps in a comment.
-
-### Step 4: Read what it wrote
-
-**Run:** type `/exit` to leave Claude Code.
-
-**Extra demo, not in the runbook:**
-
-```
-git diff level1_loop/agent.py
-```
-
-**Notice:** find each of the six steps in the new lines. The API call. The `messages.append` with `response.content`. The `stop_reason` check. The loop over blocks that calls `run_tool()`. The single `messages.append` with all the results.
-
-There's no magic layer. The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
-
-### Step 5: Run your agent
-
-Read the warning in "Before you run it" above if you skipped it. Then:
-
-**Run:**
-
-```
-python level1_loop/agent.py "Run the tests and fix whatever fails."
-```
-
-**You should see:** pretty much the same story as level 0: run the tests, read the files, write the fix, run the tests again, summarize. It fixes the same bug in about five turns. The output is a lot plainer than Claude Code's: the model's text, plus one line for each tool it asks for. "How to read the agent's output" above explains each kind of line.
-
-**If the build stalled or the script errors:** run the finished version instead.
-
-```
-python level1_loop/solution/agent.py "Run the tests and fix whatever fails."
-```
-
-### Step 6: Compare with level 0
-
-**Think first:** what did Claude Code do in level 0 that this agent didn't? Some answers:
-
-- It used `Edit` where this one used `write_file`. Claude Code has a dozen tools tuned for code, and this agent has three generic ones. Same loop, better tools.
-- It followed `CLAUDE.md` from the first step. This agent only found the file through `ls`, partway in.
-- It could stop and ask permission before acting.
-
-**Think first:** what's missing from this agent? (The usual answers: no limit on turns, `run_shell` runs anything with no questions asked, and there's barely a system prompt. All correct, and all level 2.)
-
-## Takeaways
+### The takeaways in more detail
 
 - **There's no magic layer.** The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
 - **`stop_reason != "tool_use"` is the exit condition.** The agent decides when it's finished, not you. (What could go wrong with that? Hold that thought for level 2.)
@@ -181,7 +190,7 @@ python level1_loop/solution/agent.py "Run the tests and fix whatever fails."
 - **A tool is a schema plus a function.** The model sees the schema. Your code runs the function.
 - **This agent is unguarded.** No turn limit, no permission check, barely a system prompt. Level 2 adds all three.
 
-## If the build stalls
+### If the build stalls
 
 `solution/agent.py` is the finished version. Run that instead, and diff it against `agent.py` to see what Claude Code was about to write.
 
