@@ -45,23 +45,23 @@ There a## How to play
 Two documents work together.
 
 - **`RUNBOOK.md` is just the steps.** What to run, what to open, and what to change, in order, with no explanations.
-- **Each level's `README.md` explains those steps.** What's happening, why, what to look at, what you should see, and what to take away.
+- **Each level's `README.md` is the script for those steps.** What's happening, why, what to look at, what you should see, and what to take away.
 
 **Working alone?** Keep the level's README open next to your terminal and follow its walkthrough. Every **Run** step in it is also in the runbook.
 
 **Teaching someone?** Give them the runbook, and use the README to talk them through each step as they type. The READMEs are written to the person doing the level, so you can read from them directly.
 
-Every level's README has the same sections:
+Every level's README has the same sections, in this order:
 
 | section | what's in it |
 |---|---|
-| **What we're doing** | the level in a few sentences, with a diagram |
-| **Why** | why this level exists and what it sets up |
-| **Concepts** | the ideas you need, in the order they come up |
-| **The demos** | each thing that gets run, where to find it, and what it shows |
+| **Intro** | a short lead-in, written to be read out: where the last level left off, what's still missing, and what this level does about it |
 | **Walkthrough** | the level step by step |
-| **Takeaways** | what you should leave knowing |
+| **Takeaways** | what you should leave knowing, and a one-line bridge to the next level |
+| **Reference** | the longer background: definitions, annotated sample output, more on each takeaway |
 | **Q&A** | common questions, with answers |
+
+The intro, walkthrough and takeaways are meant to be read straight through, live. The reference and Q&A are for when a question comes up, or for reading afterwards.
 
 Inside a walkthrough, the steps use the same labels:
 

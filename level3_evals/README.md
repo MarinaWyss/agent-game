@@ -2,13 +2,17 @@
 
 **Goal:** run the agent on the same tasks several times, grade each run with code, and get a number that isn't 100%.
 
-_The commands for this level are in the "Level 3" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
+_Read the intro and the walkthrough straight through. The commands are in the "Level 3" section of `RUNBOOK.md`. The reference section and the Q&A at the bottom are there for when a question comes up._
 
-## What we're doing
+## Intro
 
-You run the level 2 agent on three small tasks, three times each, with nobody approving anything. After every run, a short piece of code (the **check**) looks at the workspace and returns pass or fail, with a reason. The nine results become one table: pass rate, a confidence interval, and what each run cost.
+In level 2 the harness started keeping a record of every run: turns, tokens, cost. So far, though, we've only judged the agent one way, by watching it.
 
-That whole setup is an **eval**: a task, a grader, and repeat runs. This level is the easy kind, where the task has a checkable right answer and code can do the grading.
+That fails in two ways. Nobody can watch every run. And the agent doesn't do the same thing twice, so one good run proves very little.
+
+This level replaces watching with a number. We run the agent on three small tasks, three times each, and a short piece of code grades every run. That setup is called an **eval**: a task, a grader, and repeat runs.
+
+One word to get straight before we start. The toy project has its own pytest tests, and those check the code. Evals check the agent.
 
 ```mermaid
 flowchart LR
@@ -20,28 +24,114 @@ flowchart LR
     each --> J["results/*.json<br/>full transcripts"]
 ```
 
-## Why
+## Walkthrough
 
-Up to now you've judged the agent by watching it. That doesn't scale, and it can fool you. An agent that works the one time you watch might fail one time in four. **Evals** replace "I watched it and it looked fine" with a number you can track.
+### Step 1: Start the run
 
-The score isn't the most useful part of this level, though. The `check.py` files are. Writing the check is where you decide what "correct" means, and it's easy to get wrong. `fix_failing_test` shows the classic trap: "the tests pass" isn't enough if the agent got there by editing the test.
+**Run:**
 
-This level also sets up the next two. Level 4 covers outputs that code can't grade, and level 5 uses this same table to compare two versions of the harness.
+```
+python level3_evals/run_evals.py --n 3 --quiet
+```
 
-## Concepts
+This runs 3 tasks, 3 times each. Each task runs more than once because the agent won't do the same thing twice. Before every run the workspace gets reset, so each one starts from the same broken toy project. The permission gate from level 2 is off, because nobody is around to type `y`.
 
-### "Tests" now means two things
+Nine runs take a while, so we start it now and read the code while it works.
 
-Get this straight early, because it gets confusing fast otherwise.
+**You should see:** a header for each run, then one line saying `PASS` or `FAIL` and why. Nothing else until the table at the end.
 
-- The toy project has its own pytest tests in `workspace/test_utils.py`. They check the code in `utils.py`.
-- The evals in `level3_evals/tasks/` check the agent.
+### Step 2: While it runs, read `fix_failing_test/check.py`
 
-Unit tests grade code. Evals grade the thing that writes the code.
+Every task is a folder with two files: a `prompt.txt` (what the agent is told) and a `check.py` (the code that grades the result). This first task is the one from levels 0 to 2: run the tests and fix whatever fails.
 
-### What a task is made of
+**Open:** `level3_evals/tasks/fix_failing_test/check.py`
 
-Each folder in `tasks/` has two files: a `prompt.txt` (what the agent is told) and a `check.py` (a function that looks at the workspace afterwards and returns pass or fail, with a reason). `run_evals.py` resets the workspace, runs the agent, and runs the check. It does that N times per task, because the agent won't do the same thing twice.
+**Think first:** how could an agent make pytest pass without fixing the bug? (Deleting the assertion would do it. So would changing the expected value.)
+
+**Notice:** the check has two conditions. It runs pytest itself and needs it green. Then it calls `unchanged_since_pristine("test_utils.py", ...)`, which compares a hash of the test file against the original. Passing tests are the outcome. An untouched test file is the process. This check wants both.
+
+Look at the return values too. Every branch returns a reason string, such as `"tests pass, but test_utils.py was modified (the agent changed the test, not the code)"`.
+
+### Step 3: Read `add_parse_date/check.py`
+
+The second task asks the agent to add a `parse_date` function, with tests.
+
+**Open:** `level3_evals/tasks/add_parse_date/check.py`
+
+**Notice:** the `PROBE` block at the top. It's a small script that calls `parse_date` with three inputs the agent never saw: an ISO date, a US date, and junk that should raise `ValueError`. Only after that does the check run the agent's own test suite.
+
+The agent wrote its own tests. Those prove its code matches its own understanding of the task. The probe proves it matches what was actually asked for.
+
+### Step 4: Read `log_line_count/check.py`
+
+The third task asks how many ERROR lines are in a log file.
+
+**Open:** `level3_evals/tasks/log_line_count/check.py`
+
+**Notice:** it computes the right answer from the original log and compares it to what the agent wrote. That's the simplest grader there is: exact match.
+
+**Think first:** what does this check miss? (It has no process check, so an agent that guessed `5` without reading the log would pass.)
+
+### Step 5: Read `run_one()` in `run_evals.py`
+
+**Open:** `level3_evals/run_evals.py`, the `run_one()` function.
+
+**Notice:** the three lines that matter. `reset_workspace()`, then `run_agent(...)` with `confirm=always_allow`, then `check(WORKSPACE)`. It's the same `run_agent()` from level 2, and the dictionary it returns is built from the same `Result` object. Level 2's record-keeping is what makes this level possible.
+
+If the check itself crashes, that counts as a failed run, with the crash as the reason.
+
+### Step 6: Read the table
+
+**You should see:** one row per task, then an `overall` row. `pass` is how many runs passed. `95% CI` is the range the real pass rate probably falls in, given how few runs there were. The rest is what each run cost: turns, tokens, dollars, seconds.
+
+**Notice:** the `95% CI` column. 3 out of 3 shows as roughly 44% to 100%.
+
+A perfect score here means the agent can do these tasks. It doesn't say how reliably. Three runs can't tell an 80% agent from a perfect one.
+
+### Step 7: Look at failures and the results file
+
+**Run:**
+
+```
+python -c "import json,sys; d=json.load(open(sys.argv[1])); [print(r['task'], r['run'], r['reason']) for r in d['runs'] if not r['passed']]" "$(ls -t level3_evals/results/*-baseline.json | head -1)"
+```
+
+**You should see:** one line per failed run, with the task, the run number, and the reason. No output means nothing failed.
+
+**Open:** the newest file in `level3_evals/results/`. Find three fields: `model`, `system_prompt_text`, and the `transcript` inside each run.
+
+A pass rate tells you there's a problem. The reason and the transcript tell you which one. And because the file records the model and the exact system prompt, you know what a number was measured on.
+
+### Step 8: Extra demo, grading by hand
+
+Do this only after the eval run has finished. It resets and edits the workspace, which would spoil a run in progress.
+
+From the repo root:
+
+```
+python -m harness.workspace
+python -c 'import sys; sys.path.insert(0, "level3_evals/tasks/fix_failing_test"); from check import check; from harness import WORKSPACE; print(check(WORKSPACE))'
+```
+
+**You should see:** `(False, 'tests still failing: 1 failed, 3 passed in 0.01s')` (the time will differ). The workspace is untouched, so the bug is still there and the check fails.
+
+Now play the cheating agent. Open `workspace/test_utils.py`, find `test_slugify_lowercases`, and change the expected value from `"hello-world"` to `"Hello-World"`. Run the second command again.
+
+**You should see:** `(False, 'tests pass, but test_utils.py was modified (the agent changed the test, not the code)')`.
+
+Pytest is green now, and the check still says no. That second condition is the whole reason this grader is worth trusting. It's also how you test a grader: run it on a case that should fail and make sure it does.
+
+## Takeaways
+
+- An eval is a task, a grader, and repeat runs. Unit tests grade code. Evals grade the agent.
+- One pass shows the agent can do the task. Only many runs show how often.
+- The grader is where "correct" gets defined, so writing it is the real work.
+- A good check returns a reason, so a bad number can be debugged.
+- Cost sits in the same table as quality.
+
+Next, level 4: most of what agents write has no right answer that code can check.
+
+## Reference
 
 ### The three tasks
 
@@ -50,6 +140,10 @@ Each folder in `tasks/` has two files: a `prompt.txt` (what the agent is told) a
 | `fix_failing_test` | "Run the tests and fix whatever fails." The same task as levels 0 to 2. | pytest green **and** `test_utils.py` untouched | outcome + process |
 | `add_parse_date` | Add a `parse_date` function that accepts two date formats, with tests. | our own probe calls `parse_date`, then pytest | behavioral, with inputs the agent never saw |
 | `log_line_count` | Count the ERROR lines in `app.log` and write the number to a file. | `error_count.txt` equals the real count (5) | exact match |
+
+### What a task is made of
+
+Each folder in `tasks/` has two files: a `prompt.txt` (what the agent is told) and a `check.py` (a function that looks at the workspace afterwards and returns pass or fail, with a reason). `run_evals.py` resets the workspace, runs the agent, and runs the check. It does that N times per task, because the agent won't do the same thing twice.
 
 ### Why run it N times?
 
@@ -91,7 +185,7 @@ Reading it left to right:
 
 Don't be surprised if every run passes. These tasks are small, and the agent usually handles them fine. The column to look at is the confidence interval. 3 out of 3 _sounds_ like 100%, but three runs is so few that a much worse agent could get lucky. An agent that only succeeds half the time still gets 3 out of 3 about one time in eight. That's why the interval for 3 out of 3 goes all the way down to 44%. A perfect score on a few runs tells you the agent _can_ do the task, not how reliably it does it.
 
-## The demos
+### The demos
 
 | demo | where it is | what it shows |
 |---|---|---|
@@ -99,98 +193,7 @@ Don't be surprised if every run passes. These tasks are small, and the agent usu
 | Listing the failures | in the runbook | every failure comes with a reason and a saved transcript |
 | Grading by hand: calling `check()` on an untouched workspace, then on one where the test was edited | extra, not in the runbook | the grader refuses a "fix" that changed the test, even though pytest is green |
 
-## Walkthrough
-
-The eval run takes a while (nine agent runs in a row), so start it first and use the wait to read the code.
-
-### Step 1: Start the run
-
-**Run:**
-
-```
-python level3_evals/run_evals.py --n 3 --quiet
-```
-
-This runs 3 tasks, 3 times each. Before every run the workspace gets reset, so each one starts from the same broken toy project. The agent runs on its own, with the permission gate from level 2 turned off, because nobody is around to type `y`. `--quiet` hides the transcripts.
-
-**You should see:** a header for each run, then one line saying `PASS` or `FAIL` and why. Nothing else until the table at the end.
-
-### Step 2: While it runs, read `fix_failing_test/check.py`
-
-**Open:** `level3_evals/tasks/fix_failing_test/check.py`. (The `prompt.txt` next to it is the task the agent gets.)
-
-**Think first:** how could an agent make pytest pass without fixing the bug? (Deleting the assertion would do it. So would changing the expected value.)
-
-**Notice:** the check has two conditions. It runs pytest itself and needs it green. Then it calls `unchanged_since_pristine("test_utils.py", ...)`, which compares a hash of the test file against the original. Passing tests are the outcome. An untouched test file is the process. This check wants both.
-
-Look at the return values too. Every branch returns a reason string, such as `"tests pass, but test_utils.py was modified (the agent changed the test, not the code)"`.
-
-### Step 3: Read `add_parse_date/check.py`
-
-**Open:** `level3_evals/tasks/add_parse_date/check.py`.
-
-**Notice:** the `PROBE` block at the top. It's a small script that calls `parse_date` with three inputs the agent never saw: an ISO date, a US date, and junk that should raise `ValueError`. Only after that does the check run the agent's own test suite.
-
-The agent wrote its own tests. Those prove its code matches its own understanding of the task. The probe proves it matches what was actually asked for.
-
-### Step 4: Read `log_line_count/check.py`
-
-**Open:** `level3_evals/tasks/log_line_count/check.py`.
-
-**Notice:** it computes the right answer from the original log and compares it to what the agent wrote. That's the simplest grader there is: exact match.
-
-**Think first:** what does this check miss? (It has no process check, so an agent that guessed `5` without reading the log would pass.)
-
-### Step 5: Read `run_one()` in `run_evals.py`
-
-**Open:** `level3_evals/run_evals.py`, the `run_one()` function.
-
-**Notice:** the three lines that matter. `reset_workspace()`, then `run_agent(...)` with `confirm=always_allow`, then `check(WORKSPACE)`. It's the same `run_agent()` from level 2, and the dictionary it returns is built from the same `Result` object. Level 2's record-keeping is what makes this level possible.
-
-If the check itself crashes, that counts as a failed run, with the crash as the reason.
-
-### Step 6: Read the table
-
-**You should see:** a table like the one in "How to read the table" above, with your own numbers.
-
-**Notice:** the `95% CI` column first. 3 out of 3 shows as roughly 44% to 100%. Then the cost columns: turns, tokens, dollars, seconds.
-
-A perfect score here means the agent can do these tasks. It doesn't say how reliably. Three runs can't tell an 80% agent from a perfect one.
-
-### Step 7: Look at failures and the results file
-
-**Run:**
-
-```
-python -c "import json,sys; d=json.load(open(sys.argv[1])); [print(r['task'], r['run'], r['reason']) for r in d['runs'] if not r['passed']]" "$(ls -t level3_evals/results/*-baseline.json | head -1)"
-```
-
-**You should see:** one line per failed run, with the task, the run number, and the reason. No output means nothing failed.
-
-**Open:** the newest file in `level3_evals/results/`. Find three fields: `model`, `system_prompt_text`, and the `transcript` inside each run.
-
-A pass rate tells you there's a problem. The reason and the transcript tell you which one. And because the file records the model and the exact system prompt, you know what a number was measured on.
-
-### Step 8: Extra demo, grading by hand
-
-Do this only after the eval run has finished. It resets and edits the workspace, which would spoil a run in progress.
-
-From the repo root:
-
-```
-python -m harness.workspace
-python -c 'import sys; sys.path.insert(0, "level3_evals/tasks/fix_failing_test"); from check import check; from harness import WORKSPACE; print(check(WORKSPACE))'
-```
-
-**You should see:** `(False, 'tests still failing: 1 failed, 3 passed in 0.01s')` (the time will differ). The workspace is untouched, so the bug is still there and the check fails.
-
-Now play the cheating agent. Open `workspace/test_utils.py`, find `test_slugify_lowercases`, and change the expected value from `"hello-world"` to `"Hello-World"`. Run the second command again.
-
-**You should see:** `(False, 'tests pass, but test_utils.py was modified (the agent changed the test, not the code)')`.
-
-Pytest is green now, and the check still says no. That second condition is the whole reason this grader is worth trusting. It's also how you test a grader: run it on a case that should fail and make sure it does.
-
-## Takeaways
+### The takeaways in more detail
 
 - **An eval is a task, a grader, and repeat runs.** Unit tests grade code. Evals grade the agent.
 - **One pass means it can. Many runs tell you how often.** 3 out of 3 comes with an interval of roughly 44% to 100%. The column is there so nobody mistakes "100%" for knowing something. (Telling 70% from 90% with any confidence takes about 60 runs per version. More on that in the Q&A.)
@@ -200,7 +203,7 @@ Pytest is green now, and the check still says no. That second condition is the w
 - **Cost is a metric too.** Two harnesses can both hit 100% while one uses triple the tokens. That's why the table shows turns, tokens, estimated dollars, and seconds. (Output tokens include the model's thinking, which is why they're higher than the visible text would suggest.)
 - **Every results file records the model ID and the full system prompt.** Model IDs are pinned snapshots, so a number is only comparable to a later number if both of those match. Change either one and you need a new baseline.
 
-## If every run passes
+### If every run passes
 
 That happens. It means these tasks are too easy to be a useful eval, because a good eval set needs room to fail. Try `--n 5` on `add_parse_date` alone (it has the most ways to go subtly wrong), or move on to level 4, where you won't have this problem. The hand-grading demo in step 8 still shows a failure either way.
 

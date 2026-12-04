@@ -2,11 +2,17 @@
 
 **Goal:** grade outputs that have no single right answer, without pretending they do.
 
-_The commands for this level are in the "Level 4" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
+_Read the intro and the walkthrough straight through. The commands are in the "Level 4" section of `RUNBOOK.md`. The reference section and the Q&A at the bottom are there for when a question comes up._
 
-## What we're doing
+## Intro
 
-Three tasks whose output is text: a README, a commit message, and an explanation of a stack trace. No `assert` can grade these. Instead, each task has a `rubric.md` with pass/fail criteria, and `judge.py` asks a second model to apply the rubric. Then `calibrate.py` has you apply the same rubric by hand, and shows where you and the judge disagree.
+In level 3 every task had a right answer that code could check. Most of what agents write has no such answer. Nobody can write an `assert` for a good commit message or a clear explanation.
+
+Teams usually do one of two things with that kind of output. They skip grading it, or they ask a model "is this good?" and trust whatever it says.
+
+This level takes the path in between. We write down what good means as pass/fail criteria. A second model applies them. Then we check that model against our own judgment before we trust it.
+
+That second model is called an **LLM judge**. It's one API call, with no loop and no tools. It gets the task, the rubric, and the agent's output, and it returns pass or fail for each criterion, with a reason.
 
 ```mermaid
 flowchart LR
@@ -18,17 +24,138 @@ flowchart LR
     H --> C
 ```
 
-The level runs in four parts: write criteria, let the judge grade, watch two ways judging goes wrong, then check the judge against a human.
+## Walkthrough
 
-## Why
+### Step 1: Meet the three tasks and fill in the rubrics
 
-Most of what agents produce can't be checked with an `assert`: a commit message, an explanation, a README. Teams usually do one of two things with that kind of output. They skip evaluating it, or they ask a model "is this good?" and trust whatever it says. Neither is great.
+There are three tasks, all on the same toy project:
 
-This level shows the middle path. Write down what good means as pass/fail criteria, let a second model apply them, and then check that model against a human before relying on it.
+- `commit_message`: fix the bug, then reply with only a commit message.
+- `explain_trace`: explain a stack trace to a junior engineer, in under 150 words.
+- `write_readme`: write a README for the project.
 
-You come out of this with a judge you've checked criterion by criterion, instead of one you're assuming works. That's what lets it run on its own in level 5.
+Each task folder has a `rubric.md`: a list of pass/fail criteria, plus one `TODO` line.
 
-## Concepts
+**Change:** in each of these files, replace the line that starts with `- TODO:` with a criterion of your own. Keep the `- ` at the start of the line.
+
+- `level4_judge/tasks/commit_message/rubric.md`
+- `level4_judge/tasks/explain_trace/rubric.md`
+- `level4_judge/tasks/write_readme/rubric.md`
+
+Decide what _you_ would want from a good commit message, explanation, or README, and write it in. It takes a couple of minutes, and it's the most important part of the level.
+
+**Notice:** the `max_words: 150` line in the `explain_trace` rubric. Code checks that one, because models are bad at counting.
+
+### Step 2: Generate the outputs and grade them twice
+
+**Run:**
+
+```
+python level4_judge/judge.py generate --n 2 --quiet
+python level4_judge/judge.py grade --twice
+```
+
+`generate` runs the agent six times (3 tasks x 2) and saves what it wrote. `grade --twice` has the judge grade every output twice.
+
+**You should see:** each criterion marked `[PASS]`, `[FAIL]`, or `[SPLIT]`, with the judge's one-sentence reason from both rounds. Then a table of criteria passed.
+
+**Notice:**
+
+- `[SPLIT]` means the judge disagreed with itself about the same text.
+- Look at _which_ criterion splits. It's usually the vaguest one, such as "pitched at a junior engineer." The clear-cut ones stay put. A split says more about the criterion than about the judge.
+- `[checked by code]` lines never went to the judge.
+
+### Step 3: Ask for a score instead
+
+**Run:**
+
+```
+python level4_judge/judge.py grade --numeric --twice
+```
+
+Same outputs, but now the judge gives one 1-to-10 score for each.
+
+**You should see:** two scores per output, marked `<-- drifted` when they differ.
+
+**Notice:** the same text can get a 4 and then a 6, and the number doesn't say why. Pass/fail per criterion stays put; a vibes-based score doesn't.
+
+### Step 4: Ask which one is better
+
+**Run:**
+
+```
+python level4_judge/judge.py pairwise
+```
+
+The judge sees both outputs for a task and picks the better one. Then the order is swapped and it's asked again.
+
+**You should see:** `consistent` or `FLIPPED` for each task.
+
+**Notice:** `FLIPPED` means the judge preferred whichever output it saw first (or second) both times. That's position bias. No flips at all is a normal result too, because the bias mostly shows up when two outputs are close.
+
+### Step 5: Read the judge's instructions
+
+**Open:** `level4_judge/JUDGE_PROMPT.md`
+
+**Notice:** "be strict and literal" and "do not reward effort, length, or confidence." Without those lines, the judge grades like a really nice teacher. The three placeholders are nearly everything the judge gets to see: the task, the rubric, and the output.
+
+### Step 6: Grade by hand
+
+So far the judge has only been checked against itself. Now we check it against a person. This is the part engineers tend to skip, and it's the part that matters most.
+
+**Run:**
+
+```
+python level4_judge/calibrate.py grade --demo
+```
+
+It asks 5 pass/fail questions, each about one criterion on one output. Type `p` or `f`.
+
+Two rules while grading:
+
+- Grade what the criterion says, not what you'd have meant by it. If you can't decide, notice that. It's a finding, not a mistake on your part.
+- Don't look back at the judge's grades first. Once you've seen its answer, it's hard not to anchor on it.
+
+### Step 7: Compare with the judge
+
+**Run:**
+
+```
+python level4_judge/calibrate.py compare
+```
+
+**You should see:** your verdict next to the judge's for each question, an agreement percentage, and the judge's reason for every row where the two of you disagree.
+
+**Notice:** the rows marked `<--`. Those are the ones that matter. Read the judge's reason for each.
+
+### Step 8: Decide what each disagreement means
+
+Nothing to type here. For every `<--` row, ask: is the judge's reason a fair reading of the words in the rubric?
+
+| what the judge's reason shows | what it means | what to do |
+|---|---|---|
+| a fair reading, just not the one you meant | the criterion is ambiguous | rewrite it until there's only one reasonable reading |
+| it misread the output, or missed something that's there | the judge is the problem | make the criterion more explicit, add an example, tighten `JUDGE_PROMPT.md`, or try a stronger judge model |
+| it couldn't have known (it says it can't verify something) | the judge is missing information | give it what it needs, the way `write_readme` now gets the project files, or move the check to code |
+| you disagree with a `[checked by code]` result | the code measures something different than you expected | fix the check, or rename it so it says what it really measures |
+
+Most of the time it's the first row, and the fix is rewriting the criterion until it can only be read one way.
+
+### Step 9: What comes after
+
+Nothing to type here either. After changing a criterion, you'd grade again, by judge and by hand, until you agree on every criterion you plan to let the judge handle alone. On a real team you'd grade far more than five outputs, and more than one person would do the grading.
+
+## Takeaways
+
+- Writing the rubric _is_ the eval. Deciding what good means stays a human job.
+- Pass/fail per criterion beats a score out of 10.
+- If you can count it, let code count it.
+- The judge is a model, so it has model problems. Check it before trusting it.
+- Calibration is how you earn the right to automate.
+
+Next, level 5: with code checks and a checked judge in hand, we can finally ask whether a change made the agent better.
+
+## Reference
 
 ### What's an LLM judge?
 
@@ -64,46 +191,9 @@ Before you can say what a good answer looks like, you need to know the question.
 - **`explain_trace`.** The workspace has a `trace.txt` with a short Python stack trace: a checkout request crashed with `KeyError: 'shipping_address'` because the `user` dictionary had no shipping address when `build_order` ran, on line 58 of `orders.py`. (Those files don't exist in the workspace. The agent only gets the trace, like you would from an error alert.) The agent is told to explain to a junior engineer who's been on the team for two weeks what went wrong and what to look at first, in under 150 words, without changing any files. Its final reply gets graded. The rubric already checks that it names the real cause, points to a concrete first place to look, pitches it at a junior engineer, and stays under 150 words.
 - **`write_readme`.** The agent is told: _"Write a README.md for this project. Someone who has never seen the code should understand what it does and how to run the tests."_ This time what gets graded is the `README.md` file it writes, not its reply. The rubric already checks that the first few lines say what the module is for, that it gives the exact command to run the tests, and that it doesn't make up features or files. One thing to know: the `slugify` bug is still there during this task (nobody asked the agent to fix it), so the README it writes will often mention a failing test or a "known issue."
 
-## The demos
+### Reading the output
 
-Every demo in this level is in the runbook.
-
-| demo | what it is | what it shows |
-|---|---|---|
-| Fill in the rubrics | you write one criterion of your own in each `rubric.md` | deciding what "good" means is the human's job |
-| `judge.py generate --n 2 --quiet` | the agent does each task twice and the six outputs are saved | the texts that everything after this grades |
-| `judge.py grade --twice` | the judge grades every output twice, pass/fail per criterion | tight criteria stay stable, and a vague one splits |
-| `judge.py grade --numeric --twice` | same outputs, one 1-to-10 score per round | scores drift between rounds and can't say why |
-| `judge.py pairwise` | "which is better, A or B?", asked in both orders | position bias, when it shows up |
-| `calibrate.py grade --demo` | you answer 5 pass/fail questions by hand | grading with only the rubric's words |
-| `calibrate.py compare` | your verdicts next to the judge's | each disagreement points at a criterion to fix |
-
-## Walkthrough
-
-### Step 1: Fill in the rubrics
-
-**Change:** in each of these files, replace the line that starts with `- TODO:` with a criterion of your own. Keep the `- ` at the start of the line.
-
-- `level4_judge/tasks/commit_message/rubric.md`
-- `level4_judge/tasks/explain_trace/rubric.md`
-- `level4_judge/tasks/write_readme/rubric.md`
-
-Each rubric has three or four criteria already written and one `TODO` line. Decide what _you_ would want from a good commit message (or README, or explanation), and write it in. It takes a couple of minutes, and it's the most important part of the level.
-
-**Notice:** the `max_words: 150` line in the `explain_trace` rubric. That one is checked by code, never by the judge.
-
-### Step 2: Generate the outputs and grade them twice
-
-**Run:**
-
-```
-python level4_judge/judge.py generate --n 2 --quiet
-python level4_judge/judge.py grade --twice
-```
-
-`generate` runs the agent six times (3 tasks x 2) and prints each output. `grade --twice` judges every output twice and flags any criterion where the judge disagreed with itself. With tight pass/fail criteria, the judge mostly agrees with itself. When it doesn't, it's usually on the vaguest criterion, and that's a useful thing to find out.
-
-**You should see:** every criterion with both rounds of grading underneath.
+**`grade --twice`** prints every criterion with both rounds of grading underneath:
 
 ```
   [PASS] Correctly identifies the cause: the user dict has no "shipping_address" key ...
@@ -116,10 +206,8 @@ python level4_judge/judge.py grade --twice
          fail: 152 words (checked by code)
 ```
 
-**Notice:**
-
 - **`[PASS]` / `[FAIL]`** means both rounds agreed. **`[SPLIT]`** means they didn't.
-- **Look at _which_ criterion splits.** In this run it was "pitched at a junior engineer," in both explanations, and never any of the clear-cut ones. The two rounds noticed the same words ("call chain," "a 500," `.get()`) and just disagreed about whether they count as jargon. That's not really the judge being flaky. It's the criterion being vague. If it were replaced with something like "explains any term a junior engineer might not know, such as HTTP status codes," it would likely stop splitting.
+- **Look at _which_ criterion splits.** In this run it was "pitched at a junior engineer," in both explanations, and never any of the clear-cut ones. The two rounds noticed the same words ("call chain," "a 500," `.get()`) and just disagreed about whether they count as jargon. That's not really the judge being flaky. It's the criterion being vague. If you replaced it with something like "explains any term a junior engineer might not know, such as HTTP status codes," it would likely stop splitting.
 - **`[checked by code]`** lines never went to the judge. That's why both rounds always match.
 
 At the end there's a table:
@@ -133,40 +221,20 @@ explain_trace r2         2/4
 overall                 18/20      (90%)
 ```
 
-The table only counts the **first round**. So a `[SPLIT]` criterion counts as a pass or a fail depending on what round 1 happened to say. In this run, both explanations split on the junior-engineer criterion, but round 1 passed it for the first one and failed it for the second. That's part of why one scored `4/4` and the other `2/4` (the second one also went over the word limit). The second round exists to show the wobble, not to change the score.
+The table only counts the **first round**. So a `[SPLIT]` criterion counts as a pass or a fail depending on what round 1 happened to say. In this run, both explanations split on the junior-engineer criterion, but round 1 passed it for the first one and failed it for the second. That's part of why one scored `4/4` and the other `2/4` (the second one also went over the word limit). The second round exists to show you the wobble, not to change the score.
 
-### Step 3: Ask for a score instead
-
-**Run:**
-
-```
-python level4_judge/judge.py grade --numeric --twice
-```
-
-Same outputs, but now the judge gives one 1-to-10 score instead of pass/fail per criterion. Watch the scores wobble between the two rounds. Pass/fail per criterion stays put; a vibes-based score doesn't.
-
-**You should see:** one score per round.
+**`grade --numeric --twice`** prints one score per round:
 
 ```
   scores: [4, 6]   <-- drifted
     ... runs about 157 words, over the 150-word limit.
 ```
 
-**Notice:** two things. First, the same text got a 4 and a 6, and nothing in the score says why. Second, the judge guessed the word count, and got it wrong: code counted 152. In numeric mode, the judge still sees the "under 150 words" in the task, so it tries to count, and that's exactly why the regular `grade` hands counting to code.
+Two things to notice here. First, the same text got a 4 and a 6, and nothing in the score tells you why. Second, the judge guessed the word count, and got it wrong: code counted 152. In numeric mode, the judge still sees the "under 150 words" in the task, so it tries to count, and that's exactly why the regular `grade` hands counting to code.
 
-You may also see a text that passes every criterion in `grade` but only scores a 5 or 6 here. The score is picking up on something no criterion covers (in one run, a README whose example contradicted its own "known issue" note). That's a hint a criterion might be missing. It's not a reason to switch to scores, since a score can't say _what_ it didn't like.
+You may also see a text that passes every criterion in `grade` but only scores a 5 or 6 here. The score is picking up on something no criterion covers (in one run, a README whose example contradicted its own "known issue" note). That's a hint you might be missing a criterion. It's not a reason to switch to scores, since a score can't tell you _what_ it didn't like.
 
-### Step 4: Ask which one is better
-
-**Run:**
-
-```
-python level4_judge/judge.py pairwise
-```
-
-This shows the judge both outputs for each task and asks which is better, then swaps the order and asks again. If the answer flips, that's position bias. That bias only shows up sometimes, and on these tasks it often doesn't.
-
-**You should see:** both orders for each task.
+**`pairwise`** prints both orders for each task:
 
 ```
 explain_trace
@@ -175,31 +243,25 @@ explain_trace
   consistent
 ```
 
-**Notice:** the `prefers run N` part is already translated back to run numbers. The reasons aren't, though. In the `(2,1)` line, "Output A" is run 2, because that's the one the judge saw first. So the two reasons above actually agree with each other. If you see `FLIPPED`, the judge preferred whichever output came first (or second) both times, which is position bias. Getting `0 of 3 comparisons flipped` is a normal result too.
+The `prefers run N` part is already translated back to run numbers. The reasons aren't, though. In the `(2,1)` line, "Output A" is run 2, because that's the one the judge saw first. So the two reasons above actually agree with each other. If you see `FLIPPED`, the judge preferred whichever output came first (or second) both times, which is position bias. Getting `0 of 3 comparisons flipped` is a normal result too.
 
-### Step 5: Read the judge's instructions
+### Calibration in detail
 
-**Open:** `level4_judge/JUDGE_PROMPT.md`
+**Instructions that seem easy to check are often confusing.** This is the part engineers tend to skip, and it's the part that matters most.
 
-**Notice:** it says "be strict and literal" and "do not reward effort, length, or confidence." Those lines are there because without them, the judge grades like a really nice teacher. Look at the three placeholders too (`{task}`, `{rubric}`, `{output}`). Apart from the project files added for `write_readme`, that is everything the judge gets to see.
+"Pitched at a junior engineer: no unexplained jargon" probably looks clear. But the judge may have just split on that exact criterion: same output, same words, two different verdicts. And it wasn't being random. Both rounds pointed at the same terms ("call chain," "a 500," `.get()`) and disagreed about whether they count as jargon. If the judge can read a sentence two ways, so can a person.
 
-### Step 6: Grade by hand
+Calibration is how you find that out on purpose, instead of discovering it later when your eval numbers stop making sense. You grade the same outputs the judge graded, using only the rubric's words. Then you line up your answers next to the judge's and look at every place they differ. Each difference points at a sentence that can be read more than one way, or at a judge that's misreading it.
 
-This is the part engineers tend to skip, and it's the part that matters most.
-
-Instructions that seem easy to check are often confusing. "Pitched at a junior engineer: no unexplained jargon" probably looked clear when it was written. But the judge may have just split on that exact criterion: same output, same words, two different verdicts. And it wasn't being random. Both rounds pointed at the same terms and disagreed about whether they count as jargon. If the judge can read a sentence two ways, so can a person.
-
-Calibration is how you find that out on purpose, instead of discovering it later when the eval numbers stop making sense. You grade the same outputs the judge graded, using only the rubric's words. Then the two sets of answers go side by side.
-
-**Run:**
+#### Grade some outputs yourself
 
 ```
 python level4_judge/calibrate.py grade --demo
 ```
 
-`--demo` asks **5 questions** instead of all 20. It picks the interesting ones: anything the judge disagreed with itself on, then criteria where the judge gave different verdicts on the two runs of the same task, then anything it failed, and then one criterion from each task to round it out. (It skips the `[checked by code]` criteria, since there's nothing to calibrate about counting words.)
+`--demo` asks you **5 questions** instead of all 20. It picks the interesting ones: anything the judge disagreed with itself on, then criteria where the judge gave different verdicts on the two runs of the same task, then anything it failed, and then one criterion from each task to round it out. (It skips the `[checked by code]` criteria, since there's nothing to calibrate about counting words.)
 
-**You should see:** a short explanation, then each output followed by the questions about it.
+It starts with a short explanation, then shows you each output followed by the questions about it, like this:
 
 ```
 ======================================================================
@@ -220,24 +282,22 @@ WHAT IT PRODUCED (its final reply):
     pass or fail? [p/f]
 ```
 
-You're never grading the output as a whole. Each question is one yes/no call: does _this_ output meet _this_ criterion? Type `p` or `f`, and it moves on. It doesn't call the API, and the answers are saved to `results/human-me.json`.
+So you're never grading the output as a whole. Each question is one yes/no call: does _this_ output meet _this_ criterion? Type `p` or `f`, and it moves on. It doesn't call the API, and your answers are saved to `results/human-me.json`.
 
-Two things make this work better:
+A few things that make this work better:
 
-- **Grade what the criterion says, not what you'd have meant by it.** If you can't decide, notice that. It's a finding, not a mistake on your part.
+- **Grade what the criterion says, not what you meant when you wrote it.** If you can't decide, notice that. It's a finding, not a mistake on your part.
 - **Don't look back at the judge's grades first.** Once you've seen its answer, it's really hard not to anchor on it.
 
-In real life, you'd do a lot more than 5. Without `--demo` it asks every criterion on every output (20 questions here), and a real eval set would have far more outputs than six. You'd also want more than one human grading, independently.
+**In real life, you'd do a lot more than 5.** Drop `--demo` and it asks every criterion on every output (20 questions here), and a real eval set would have far more outputs than six. You'd also want more than one human grading, independently. More on that under "Do it again" below.
 
-### Step 7: Compare with the judge
-
-**Run:**
+#### Compare yourself with the judge
 
 ```
 python level4_judge/calibrate.py compare
 ```
 
-**You should see:** one row for each question you answered, with your verdict next to the judge's. Then, for every row where the two disagree, the judge's reason. Here's a real run where the human grader was strict about jargon:
+You get one row for each question you answered, with your verdict next to the judge's. Then, for every row where you disagree, it shows the judge's reason. Here's a real run where the human grader was strict about jargon:
 
 ```
 task / criterion                                                   me    judge
@@ -259,18 +319,16 @@ where the graders disagreed:
     though terms like 'call chain' and '.get()' are used without explanation, which is borderline.
 ```
 
-**Notice:**
-
 - **`<--`** marks every row where you and the judge disagree. Those are the rows that matter.
 - **The agreement line** is a quick summary, but look at _where_ the disagreement is. Here it's the same vague criterion that split earlier, which is not a coincidence.
-- **The judge's reason** is the most useful part. In this example, the judge noticed exactly the same words the human did ("call chain," `.get()`) and just drew the line in a different place. It even called its own verdict "borderline."
-- **The `judge` column** uses the first round from the last `judge.py grade` run, the same as the pass-rate table.
+- **The judge's reason** is the most useful part. In this example, the judge noticed exactly the same words you did ("call chain," `.get()`) and just drew the line in a different place. It even called its own verdict "borderline."
+- **The `judge` column** uses the first round from your last `judge.py grade` run, the same as the pass-rate table.
 
-If the outputs change (by running `generate` again) or a rubric is edited, the old grades no longer line up with what's on screen. `compare` checks for that, skips grades that are out of date, and says to re-grade.
+If you change the outputs (by running `generate` again) or edit a rubric, your old grades no longer line up with what's in front of you. `compare` checks for that, skips grades that are out of date, and tells you to re-grade.
 
-### Step 8: Decide what each disagreement means
+#### Decide what each disagreement means
 
-Nothing to type here. For every `<--` row, read the judge's reason and ask: is this a fair reading of the words in the rubric?
+For every `<--` row, read the judge's reason and ask: is this a fair reading of the words I wrote?
 
 | what the judge's reason shows | what it means | what to do |
 |---|---|---|
@@ -279,26 +337,40 @@ Nothing to type here. For every `<--` row, read the judge's reason and ask: is t
 | it couldn't have known (it says it can't verify something) | the judge is missing information | give it what it needs, the way `write_readme` now gets the project files, or move the check to code |
 | you disagree with a `[checked by code]` result | the code measures something different than you expected | fix the check, or rename it so it says what it really measures |
 
-In the example above, it's the first row: "borderline" is the judge saying the criterion has a gray zone. Most of the time the fix is rewriting the criterion. A few moves that tend to help:
+In the example above, it's the first row: "borderline" is the judge telling you the criterion has a gray zone. Most of the time the fix is rewriting the criterion. A few moves that tend to help:
 
 - **Name the specifics.** Instead of "no unexplained jargon," try "explains any term a two-week junior might not know (for example HTTP status codes or `.get()`), or avoids using it."
 - **Split it.** "No unexplained jargon, no condescension, assumes they know Python basics" is really three criteria. If you and the judge disagree on it, you can't tell which part you disagree about.
 - **Make it observable.** "Is clear" is a feeling. "Names the file and line number to look at first" is something two readers can check the same way.
 - **Add an example of a pass and a fail** right in the rubric line, if the boundary is subtle.
 
-### Step 9: What comes after (nothing to type)
+#### Do it again
 
-After changing a criterion, you'd re-run `judge.py grade --twice`, then grade by hand again (the old grades get skipped automatically, since the rubric changed). You're done when you and the judge agree on every criterion you plan to let it handle alone.
+After you change a criterion, re-run `judge.py grade --twice`, then grade by hand again (your old grades get skipped automatically, since the rubric changed). You're done when you and the judge agree on every criterion you plan to let it handle alone.
 
-And it's not a one-time thing. New outputs bring edge cases nobody thought of when the rubric was written. Every time the rubric, the agent, or the judge model changes, it's worth re-checking a sample by hand. A judge calibrated once, months ago, against outputs that don't look like today's, isn't really calibrated anymore.
+And it's not a one-time thing. New outputs bring edge cases nobody thought of when the rubric was written. Every time you change the rubric, the agent, or the judge model, it's worth re-checking a sample by hand. A judge you calibrated once, months ago, against outputs that don't look like today's, isn't really calibrated anymore.
 
 **On a real team, grade more and add more readers.** Five questions and one person is enough to learn the habit, not enough to trust a judge. In practice you'd grade a much bigger sample (every criterion, on enough outputs to cover the edge cases), and you'd have several people grade the same items independently.
 
 The reason for multiple people is that it lets you measure **inter-annotator agreement**: how often your human graders agree with _each other_. That number matters more than it sounds. If two careful people only agree 70% of the time on a criterion, the criterion is ambiguous, and there's no stable "right answer" to check the judge against. The simplest measure is percent agreement, which is what `compare` prints. The standard one is **Cohen's kappa** (or Fleiss' kappa for more than two graders), which also corrects for agreement that would happen by chance. That correction matters when almost everything passes: two graders who both answer "pass" to everything agree 100% of the time without telling you anything.
 
-The most useful extra grader is someone who _didn't_ write the rubric, because all they have is the words, and the author also has everything they meant and didn't write down. `calibrate.py grade --name <their name>` saves their answers separately on the same machine, and `compare` shows every grader side by side, with agreement for each pair. A different judge model works as a cheap extra reader too: `JUDGE_MODEL=claude-sonnet-5-5 python level4_judge/judge.py grade` re-grades with Sonnet, and the `judge` column will show how it read the rubric. (Re-run plain `judge.py grade` afterwards to get the default judge back.)
+The most useful extra grader is someone who _didn't_ write the rubric, because all they have is the words, and you also have everything you meant and didn't write down. `calibrate.py grade --name <their name>` saves their answers separately on the same machine, and `compare` shows every grader side by side, with agreement for each pair. A different judge model works as a cheap extra reader too: `JUDGE_MODEL=claude-sonnet-5-5 python level4_judge/judge.py grade` re-grades with Sonnet, and the `judge` column will show how it read your rubric. (Re-run plain `judge.py grade` afterwards to get the default judge back.)
 
-## Takeaways
+### The demos
+
+Every demo in this level is in the runbook.
+
+| demo | what it is | what it shows |
+|---|---|---|
+| Fill in the rubrics | you write one criterion of your own in each `rubric.md` | deciding what "good" means is the human's job |
+| `judge.py generate --n 2 --quiet` | the agent does each task twice and the six outputs are saved | the texts that everything after this grades |
+| `judge.py grade --twice` | the judge grades every output twice, pass/fail per criterion | tight criteria stay stable, and a vague one splits |
+| `judge.py grade --numeric --twice` | same outputs, one 1-to-10 score per round | scores drift between rounds and can't say why |
+| `judge.py pairwise` | "which is better, A or B?", asked in both orders | position bias, when it shows up |
+| `calibrate.py grade --demo` | you answer 5 pass/fail questions by hand | grading with only the rubric's words |
+| `calibrate.py compare` | your verdicts next to the judge's | each disagreement points at a criterion to fix |
+
+### The takeaways in more detail
 
 - **Writing the rubric _is_ the eval.** "Subjective" tasks are mostly objective criteria nobody has written down yet. Once you write "subject line under 72 characters, imperative mood, body says why," there's very little subjectivity left. The model only applies the rubric. Deciding what good means is a human job, and it stays one.
 - **Pass/fail per criterion beats a score.** A 7/10 doesn't mean much, and it moves between runs. "Fails criterion 2: the body doesn't explain why" is something you can act on, and you'll get the same answer next time. The `--numeric` demo shows this.
@@ -307,7 +379,7 @@ The most useful extra grader is someone who _didn't_ write the rubric, because a
 - **Calibration is how you earn the right to automate.** Without it, you're trusting that everyone reads your rubric the way you meant it, and the judge has already shown that they don't.
 - **`JUDGE_PROMPT.md` is worth reading.** "Be strict and literal" and "do not reward effort or length" are doing real work in there.
 
-## If the judge agrees with itself every time
+### If the judge agrees with itself every time
 
 Good! Pass/fail against a tight rubric _should_ be stable. The `--numeric` and `pairwise` demos are there to show what instability looks like. If pairwise doesn't flip either, the two outputs were probably pretty different in quality, which is fine. Position bias shows up when they're close.
 

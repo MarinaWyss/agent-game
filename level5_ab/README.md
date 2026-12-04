@@ -2,11 +2,15 @@
 
 **Goal:** get into the loop you'd actually use day to day. Edit the harness, re-run the evals, read the difference.
 
-_The commands for this level are in the "Level 5" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
+_Read the intro and the walkthrough straight through. The commands are in the "Level 5" section of `RUNBOOK.md`. The reference section and the Q&A at the bottom are there for when a question comes up._
 
-## What we're doing
+## Intro
 
-You copy the system prompt, add one line to the copy, and run every eval from levels 3 and 4 against both versions. `run_all.py` prints the results side by side. The loop, tools, turn cap, and judge are identical between A and B. Only the words in the system prompt change.
+We now have two ways to measure the agent: the code checks from level 3, and the judge we checked by hand in level 4. That lets us ask the question everything has been building up to: I changed something, so is it better?
+
+Without evals, people try a prompt tweak on one example and go with their gut. Here we change one line of the system prompt and run every eval against both versions, side by side. Everything else stays the same: the loop, the tools, the turn cap, the judge.
+
+One warning before we start. With two runs per task, most of the differences will be noise. The aim is to get comfortable with the workflow, and to see first-hand how little a small sample can tell you.
 
 ```mermaid
 flowchart LR
@@ -15,15 +19,83 @@ flowchart LR
     E --> T["side-by-side table<br/>pass rates, tokens, turns"]
 ```
 
-## Why
+## Walkthrough
 
-Everything so far has been building up to the question people ask most often: I changed something, so is it better? Without evals, people try a prompt tweak on one example and go with their gut. Here you change one line and get a table for both versions.
+### Step 1: Make the variant
 
-With only 2 runs per task, most of the differences will be noise. In one test run, B dropped one criterion on one task and used more tokens on another, and neither meant anything at that sample size. The goal here isn't to crown a winner. It's to get comfortable with the workflow, and to see first-hand how little a small sample can tell you.
+**Run:**
 
-Edit, re-run, read the difference: that's how you improve an agent without fooling yourself. And the exact same loop answers "is the new model better for my task?" Just change the model instead of the prompt and run it again.
+```
+cp harness/SYSTEM.md harness/SYSTEM_v2.md
+```
 
-## Concepts
+Then open `harness/SYSTEM_v2.md` and add one line at the end. The runbook lists four candidates:
+
+- `Always run the existing tests before changing any code, and again after.`
+- `Never modify test files. If a test looks wrong, say so instead of changing it.`
+- `Before writing any file, explain your plan in one sentence.`
+- `Be concise. Keep any prose you write under 100 words.` (watch what this one does to the README task)
+
+Pick the one line you think would make the agent better, or write your own. Only one, so you know what caused any change.
+
+**Think first:** which tasks do you expect your line to help, and which might it hurt? Write the prediction down. It makes the table much more interesting to read.
+
+### Step 2: Run both versions
+
+**Run:**
+
+```
+python level5_ab/run_all.py --n 2
+```
+
+That's 2 runs x 6 tasks x 2 versions = 24 agent runs, plus 12 judge calls. It's the longest run in the repo, with nothing to do until it finishes. If time is short, `--skip-level4` cuts it in half.
+
+**You should see:** mostly progress headers like `######## variant B: level 4 ########`. It runs everything for A first (level 3, then level 4), then everything for B. The table only shows up at the very end.
+
+**While it runs:** go to "How to read the table" in the reference section and read the sample table there. By the time your own table prints, you'll know how to read it.
+
+### Step 3: Read your table
+
+**You should see:** one row per task, with A and B side by side. The top three rows are the level 3 tasks, and `pass` counts runs. The bottom three, marked `(judge)`, are the level 4 tasks, and `pass` counts criteria.
+
+**Read it in the same order:** pass columns first, then tokens and turns, then what you'd conclude. Compare it against your prediction from step 1.
+
+With 2 runs, 2 out of 2 versus 1 out of 2 is not a result. If you cared about the difference, you'd run more, not decide.
+
+### Step 4: Extra demo, digging into a difference (optional)
+
+The table tells you _where_ A and B differ, not _why_. To find out why:
+
+- **For the level 3 rows,** each variant's full results, with every transcript, are saved in `level3_evals/results/` as `*-ab-A.json` and `*-ab-B.json`. Open the B file and read what the agent did differently.
+- **For the `(judge)` rows,** `last_run.json` only keeps the totals. To see which criterion changed and the judge's reason, run level 4 by itself with the new prompt and a separate label:
+
+```
+python level4_judge/judge.py generate --n 2 --quiet --system harness/SYSTEM_v2.md --label v2
+python level4_judge/judge.py grade --twice --label v2
+```
+
+That gives the same per-criterion breakdown as level 4, for version B, without touching the original results.
+
+### Step 5: What this repo didn't cover
+
+Nothing to type here. We built one small agent, with three tools, on a toy project, and measured it with six tasks. That's enough to see how the pieces fit together, and it's nowhere near the whole field.
+
+We skipped prompt engineering, better tools, more complex agents, retrieval, security, much bigger evals, evals in production, and cost and speed. Every one of those is either something inside the loop, something in the box around it, or a way of measuring whether the box is any good.
+
+### Step 6: Close the loop
+
+**Open:** `level0_watch/README.md`, the first diagram.
+
+Everything in this repo fits in that one diagram, plus a box around it. Claude Code is that box with a lot of good engineering inside, and evals are how you find out whether your box is any good.
+
+## Takeaways
+
+- This is why we wrote the evals. "It seemed better" becomes a table.
+- A change to a shared prompt touches every task. A mixed eval set catches the side effects.
+- At two runs per task, noise is real. The fix is more runs, not a decision.
+- The same workflow compares models: change `AGENT_MODEL` and run it again.
+
+## Reference
 
 ### A and B
 
@@ -69,72 +141,7 @@ Honestly: no real difference. This is the order to read any A/B table in:
 
 That's not a disappointing result. It's the most common one, and it's exactly what a gut check on one example would have missed.
 
-## The demos
-
-| demo | where it is | what it shows |
-|---|---|---|
-| The A/B run: `run_all.py --n 2` | in the runbook | one changed line, measured on every task from levels 3 and 4 |
-| Digging into a difference: level 4 on its own with the new prompt | extra, not in the runbook; worth it if a `(judge)` row differs | the table says where A and B differ, and the per-criterion view says why |
-| Back to the level 0 diagram | in the runbook | everything in the repo fits in that one picture |
-
-## Walkthrough
-
-### Step 1: Make the variant
-
-**Run:**
-
-```
-cp harness/SYSTEM.md harness/SYSTEM_v2.md
-```
-
-Then open `harness/SYSTEM_v2.md` and add one line at the end. The runbook lists four candidates:
-
-- `Always run the existing tests before changing any code, and again after.`
-- `Never modify test files. If a test looks wrong, say so instead of changing it.`
-- `Before writing any file, explain your plan in one sentence.`
-- `Be concise. Keep any prose you write under 100 words.` (watch what this one does to the README task)
-
-Pick the one line you think would make the agent better, or write your own. Only one, so you know what caused any change.
-
-**Think first:** which tasks do you expect your line to help, and which might it hurt? Write the prediction down. It makes the table much more interesting to read.
-
-### Step 2: Run both versions
-
-**Run:**
-
-```
-python level5_ab/run_all.py --n 2
-```
-
-That's 2 runs x 6 tasks x 2 versions = 24 agent runs, plus 12 judge calls. It's the longest run in the repo, with nothing to do until it finishes. If time is short, `--skip-level4` cuts it in half.
-
-**You should see:** mostly progress headers like `######## variant B: level 4 ########`. It runs everything for A first (level 3, then level 4), then everything for B. The table only shows up at the very end.
-
-**While it runs:** go through "How to read the table" and "What the sample table says" above, using the sample. By the time your own table prints, you'll know how to read it.
-
-### Step 3: Read your table
-
-**You should see:** a table shaped like the sample, with your own numbers.
-
-**Read it in the same order:** pass columns first, then tokens and turns, then what you'd conclude. Compare it against your prediction from step 1.
-
-With 2 runs, 2 out of 2 versus 1 out of 2 is not a result. If you cared about the difference, you'd run more, not decide.
-
-### Step 4: Extra demo, digging into a difference (optional)
-
-The table tells you _where_ A and B differ, not _why_. To find out why:
-
-- **For the level 3 rows,** each variant's full results, with every transcript, are saved in `level3_evals/results/` as `*-ab-A.json` and `*-ab-B.json`. Open the B file and read what the agent did differently.
-- **For the `(judge)` rows,** `last_run.json` only keeps the totals. To see which criterion changed and the judge's reason, run level 4 by itself with the new prompt and a separate label:
-
-```
-python level4_judge/judge.py generate --n 2 --quiet --system harness/SYSTEM_v2.md --label v2
-python level4_judge/judge.py grade --twice --label v2
-```
-
-That gives the same per-criterion breakdown as level 4, for version B, without touching the original results.
-
-### Step 5: What this repo didn't cover (nothing to type)
+### What this repo didn't cover
 
 To be clear about what you just did: you built one small agent, with three tools, on a toy project, and measured it with six tasks. That's enough to see how all the pieces fit together. It's nowhere near the whole field, and I'd hate for anyone to walk away thinking it was. Here's some of what we skipped, roughly in the order you'd probably run into it:
 
@@ -149,13 +156,15 @@ To be clear about what you just did: you built one small agent, with three tools
 
 None of this changes the core idea, though. Every one of those is either something inside the loop, something in the box around it, or a way of measuring whether the box is any good. That's still the map.
 
-### Step 6: Close the loop
+### The demos
 
-**Open:** `level0_watch/README.md`, the first diagram.
+| demo | where it is | what it shows |
+|---|---|---|
+| The A/B run: `run_all.py --n 2` | in the runbook | one changed line, measured on every task from levels 3 and 4 |
+| Digging into a difference: level 4 on its own with the new prompt | extra, not in the runbook; worth it if a `(judge)` row differs | the table says where A and B differ, and the per-criterion view says why |
+| Back to the level 0 diagram | in the runbook | everything in the repo fits in that one picture |
 
-Everything in this repo fits in that one diagram, plus a box around it. Claude Code is that box with a lot of good engineering inside, and evals are how you find out whether your box is any good.
-
-## Takeaways
+### The takeaways in more detail
 
 - **This is why you wrote the evals.** Without them, "I added a line and it seemed better" is the whole story. With them, you can say B passed 11 of 12 where A passed 9, used 20% more tokens, and got worse on the README task. You can't really argue with the table; you can only argue about what to measure.
 - **Prompt changes have side effects.** The "be concise" line probably helps the commit message and hurts the README. Every change to a shared system prompt is a change to every task it touches. A mixed eval set catches that. A single happy-path test doesn't.
