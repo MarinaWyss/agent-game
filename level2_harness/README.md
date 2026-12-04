@@ -75,7 +75,7 @@ A quick tour of four files, in the order to show them. Nothing here calls the AP
 
 ### `harness/agent.py`: the loop
 
-- Search for `# harness:`. Those lines are where the harness touches the loop: turn cap, system prompt, tool schemas, prompt caching, permission gate. Everything else is the loop from level 1.
+- Search for `# harness:`. Those lines mark what this level added: turn cap, system prompt, tool schemas, prompt caching, permission gate. Everything else is the loop from level 1.
 - `while True` became `for turn in range(1, max_turns + 1)`. That's the whole turn cap.
 - `run_agent()` now returns a `Result`: turns, tool calls, tokens, why it stopped, and the full transcript. Level 1 returned nothing. Levels 3 to 5 grade this object.
 

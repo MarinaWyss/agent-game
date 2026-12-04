@@ -78,7 +78,7 @@ There's no turn counter here either, so you can't see where one trip around the 
 
 ## What to notice
 
-- There's no magic layer. The "agent" is the `while True`. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
+- There's no magic layer. The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
 - `stop_reason != "tool_use"` is the exit condition. The agent decides when it's finished, not you. (What could go wrong with that? Hold that thought for level 2.)
 - Step 2 says to append `response.content` _exactly as returned_. That's because current models think before they act, and the thinking comes back as blocks with signatures the API needs to see again on the next request. If you rebuild the message from just the text, the next call fails. It's also why `max_tokens` is 16000 for what ends up as a one-paragraph reply: the thinking counts.
 - Your agent used `write_file` where Claude Code used `Edit`. Claude Code has a dozen tools tuned for code, and yours has three generic ones. Same loop, better tools.
