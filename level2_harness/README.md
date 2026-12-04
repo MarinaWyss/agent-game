@@ -2,6 +2,31 @@
 
 **Goal:** name everything around the loop, and feel why each piece is there.
 
+## Agent vs. harness
+
+Three words get used loosely. In this repo they mean:
+
+- The **model** is Claude. It reads the conversation so far and writes one reply. Its only output is text, and a tool request is one kind of text. It keeps nothing between requests.
+- The **harness** is all the code around the model. It builds each request (system prompt, tool list, conversation so far), runs the tools the model asks for, sends the results back, and decides when to stop. Every line of it is ordinary code you can read and change.
+- The **agent** is the two working together: model plus harness. "The agent fixed the bug" means the model chose the steps and the harness carried them out.
+
+For the tool you used in level 0: Claude is the model, Claude Code is the harness, and the two together are the agent.
+
+By that definition, the script you wrote in level 1 was already a harness. It was the smallest one that works: a loop and three tools. This level keeps that loop and adds the parts around it.
+
+| Job | Who does it |
+|---|---|
+| Choose the next step | Model |
+| Write the command or the file contents | Model |
+| Decide whether a command is allowed to run | Harness |
+| Run the command | Harness |
+| Remember the conversation | Harness (the `messages` list) |
+| Decide the task is finished | Model, by replying with no tool request |
+| Stop a run that has gone on too long | Harness (the turn cap) |
+| Record what happened | Harness |
+
+The split tells you where to look when something goes wrong. If the agent picked a bad step, that was the model's choice, and you influence it through what the harness tells it: the system prompt, the tool descriptions, the wording of each result. If a command ran that shouldn't have, or a run never ended, or you can't tell afterward what happened, that's harness code, and you fix it directly.
+
 ## Why this level
 
 The loop from level 1 works, but it's missing a few things you'd want before using it on a real project. It runs any command it's asked to, keeps going as long as the model keeps asking, and leaves no record of what happened. A **harness** is everything you put around the loop to fix that: what the model is told, what it's allowed to do, when it has to stop, and what gets written down.
@@ -44,7 +69,56 @@ flowchart TB
     LOOP --> O
 ```
 
+## Read the code before you run it
+
+A quick tour of four files, in the order to show them. Nothing here calls the API.
+
+### `harness/agent.py`: the loop
+
+- Search for `# harness:`. Those lines are where the harness touches the loop: turn cap, system prompt, tool schemas, prompt caching, permission gate. Everything else is the loop from level 1.
+- `while True` became `for turn in range(1, max_turns + 1)`. That's the whole turn cap.
+- `run_agent()` now returns a `Result`: turns, tool calls, tokens, why it stopped, and the full transcript. Level 1 returned nothing. Levels 3 to 5 grade this object.
+
+### `harness/tools.py`: what the model is allowed to do
+
+- `execute_tool()` calls `confirm(command)` before any shell command. If that returns `False`, nothing runs and the model gets `DENIED` as its result.
+- `_safe_path()` keeps `read_file` and `write_file` inside `workspace/`.
+- Shell commands time out after 60 seconds, and any error comes back as text starting with `ERROR`. The model reacts to it and the loop keeps going.
+
+### `harness/SYSTEM.md`: what the model is told
+
+- Six lines, kept in a file so you can swap the prompt without touching code. Level 5 changes one line of it.
+
+### `level2_harness/run.py`: the settings
+
+- Resets the workspace, then calls `run_agent()` with your flags: `--max-turns`, `--yolo` (skip the permission prompt), `--system`, and `--no-reset`.
+
+### See the gate and the sandbox without the model
+
+`execute_tool()` is an ordinary function. From the repo root, start `python` and call it yourself:
+
+```python
+from harness import WORKSPACE
+from harness.tools import execute_tool, always_allow
+
+# The path sandbox refuses to leave the workspace
+execute_tool("read_file", {"path": "../.env.example"}, WORKSPACE, always_allow)
+# 'ERROR: ValueError: path escapes workspace: ../.env.example'
+
+# The shell reads the same file with no trouble
+execute_tool("run_shell", {"command": "cat ../.env.example"}, WORKSPACE, always_allow)
+# 'exit code 0\n# Copy to .env and fill in. ...'
+
+# A confirm function that always says no
+execute_tool("run_shell", {"command": "ls"}, WORKSPACE, lambda command: False)
+# 'DENIED: the user did not allow this command. Do not retry it. ...'
+```
+
+Each string that comes back is exactly what the model would get as a `tool_result`.
+
 ## Type this
+
+`run.py` resets the workspace for you at the start of every run, so there's no `python -m harness.workspace` step here. The failing test comes back each time, which is also why you can run the two commands below back to back. To keep whatever the last run left behind, add `--no-reset`.
 
 ```
 python level2_harness/run.py "Run the tests and fix whatever fails."
