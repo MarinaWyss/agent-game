@@ -2,11 +2,11 @@
 
 **Goal:** get into the loop you'd actually use day to day. Edit the harness, re-run the evals, read the difference.
 
-_This is the teacher's script. The student follows the "Level 5" section of `RUNBOOK.md` and types only what's there._
+_The commands for this level are in the "Level 5" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
 
 ## What we're doing
 
-The student copies the system prompt, adds one line to the copy, and runs every eval from levels 3 and 4 against both versions. `run_all.py` prints the results side by side. The loop, tools, turn cap, and judge are identical between A and B. Only the words in the system prompt change.
+You copy the system prompt, add one line to the copy, and run every eval from levels 3 and 4 against both versions. `run_all.py` prints the results side by side. The loop, tools, turn cap, and judge are identical between A and B. Only the words in the system prompt change.
 
 ```mermaid
 flowchart LR
@@ -17,13 +17,13 @@ flowchart LR
 
 ## Why
 
-Everything so far has been building up to the question people ask most often: I changed something, so is it better? Without evals, people try a prompt tweak on one example and go with their gut. Here the student changes one line and gets a table for both versions.
+Everything so far has been building up to the question people ask most often: I changed something, so is it better? Without evals, people try a prompt tweak on one example and go with their gut. Here you change one line and get a table for both versions.
 
 With only 2 runs per task, most of the differences will be noise. In one test run, B dropped one criterion on one task and used more tokens on another, and neither meant anything at that sample size. The goal here isn't to crown a winner. It's to get comfortable with the workflow, and to see first-hand how little a small sample can tell you.
 
 Edit, re-run, read the difference: that's how you improve an agent without fooling yourself. And the exact same loop answers "is the new model better for my task?" Just change the model instead of the prompt and run it again.
 
-## Concepts to explain
+## Concepts
 
 ### A and B
 
@@ -52,7 +52,7 @@ The table has two halves, and the pass columns mean different things in each:
 - **The top three rows are the level 3 tasks.** `2/2` means both runs passed the code check. It's out of 2 because of `--n 2`.
 - **The bottom three rows, marked `(judge)`, are the level 4 tasks.** Here the pass column counts _criteria_, not runs: the number of criteria the judge passed, out of criteria times runs. In this sample, `commit_message` has 3 criteria and ran twice, so it's out of 6. `explain_trace` has 4 criteria (one is the word count, checked by code), so it's out of 8. The judge grades each output once here, not twice.
 
-The student's denominators in the bottom half will be bigger than this sample's. They added a criterion to each rubric in level 4, and this sample was run before any were added. With their extra criterion, `commit_message` is out of 8, for example.
+Your denominators in the bottom half will be bigger than this sample's. You added a criterion to each rubric in level 4, and this sample was run before any were added. With your extra criterion, `commit_message` is out of 8, for example.
 
 The other columns are averages per run, for the agent doing the task:
 
@@ -71,56 +71,56 @@ That's not a disappointing result. It's the most common one, and it's exactly wh
 
 ## The demos
 
-| demo | who runs it | what it shows |
+| demo | where it is | what it shows |
 |---|---|---|
-| The A/B run: `run_all.py --n 2` | the student, from the runbook | one changed line, measured on every task from levels 3 and 4 |
-| Digging into a difference: level 4 on its own with the new prompt | you, if a `(judge)` row differs and there's time (it isn't in the runbook) | the table says where A and B differ, and the per-criterion view says why |
-| Back to the level 0 diagram | the student, from the runbook | everything in the repo fits in that one picture |
+| The A/B run: `run_all.py --n 2` | in the runbook | one changed line, measured on every task from levels 3 and 4 |
+| Digging into a difference: level 4 on its own with the new prompt | extra, not in the runbook; worth it if a `(judge)` row differs | the table says where A and B differ, and the per-criterion view says why |
+| Back to the level 0 diagram | in the runbook | everything in the repo fits in that one picture |
 
 ## Walkthrough
 
 ### Step 1: Make the variant
 
-**Runbook:**
+**Run:**
 
 ```
 cp harness/SYSTEM.md harness/SYSTEM_v2.md
 ```
 
-Then they open `harness/SYSTEM_v2.md` and add one line at the end. The runbook lists four candidates:
+Then open `harness/SYSTEM_v2.md` and add one line at the end. The runbook lists four candidates:
 
 - `Always run the existing tests before changing any code, and again after.`
 - `Never modify test files. If a test looks wrong, say so instead of changing it.`
 - `Before writing any file, explain your plan in one sentence.`
 - `Be concise. Keep any prose you write under 100 words.` (watch what this one does to the README task)
 
-**Say:** pick the one line you think would make the agent better, or write your own. Only one, so we know what caused any change.
+Pick the one line you think would make the agent better, or write your own. Only one, so you know what caused any change.
 
-**Ask before running:** "Which tasks do you expect your line to help? Which might it hurt?" Write the prediction down. It makes the table much more interesting to read.
+**Think first:** which tasks do you expect your line to help, and which might it hurt? Write the prediction down. It makes the table much more interesting to read.
 
 ### Step 2: Run both versions
 
-**Runbook:**
+**Run:**
 
 ```
 python level5_ab/run_all.py --n 2
 ```
 
-**Say:** that's 2 runs x 6 tasks x 2 versions = 24 agent runs, plus 12 judge calls. It's the longest run in the repo, with nothing to do until it finishes. If time is short, `--skip-level4` cuts it in half.
+That's 2 runs x 6 tasks x 2 versions = 24 agent runs, plus 12 judge calls. It's the longest run in the repo, with nothing to do until it finishes. If time is short, `--skip-level4` cuts it in half.
 
-**They should see:** mostly progress headers like `######## variant B: level 4 ########`. It runs everything for A first (level 3, then level 4), then everything for B. The table only shows up at the very end.
+**You should see:** mostly progress headers like `######## variant B: level 4 ########`. It runs everything for A first (level 3, then level 4), then everything for B. The table only shows up at the very end.
 
-**While it runs:** go through "How to read the table" and "What the sample table says" above, using the sample. By the time their own table prints, they'll know how to read it.
+**While it runs:** go through "How to read the table" and "What the sample table says" above, using the sample. By the time your own table prints, you'll know how to read it.
 
-### Step 3: Read their table
+### Step 3: Read your table
 
-**They should see:** a table shaped like the sample, with their own numbers.
+**You should see:** a table shaped like the sample, with your own numbers.
 
-**Walk it in the same order:** pass columns first, then tokens and turns, then what they'd conclude. Compare it against the prediction from step 1.
+**Read it in the same order:** pass columns first, then tokens and turns, then what you'd conclude. Compare it against your prediction from step 1.
 
-**Say:** with 2 runs, 2 out of 2 versus 1 out of 2 is not a result. If you cared about the difference, you'd run more, not decide.
+With 2 runs, 2 out of 2 versus 1 out of 2 is not a result. If you cared about the difference, you'd run more, not decide.
 
-### Step 4: Teacher demo, digging into a difference (optional)
+### Step 4: Extra demo, digging into a difference (optional)
 
 The table tells you _where_ A and B differ, not _why_. To find out why:
 
@@ -134,9 +134,9 @@ python level4_judge/judge.py grade --twice --label v2
 
 That gives the same per-criterion breakdown as level 4, for version B, without touching the original results.
 
-### Step 5: Say what this repo didn't cover (nothing to type)
+### Step 5: What this repo didn't cover (nothing to type)
 
-Be clear with the student about what they just did: they built one small agent, with three tools, on a toy project, and measured it with six tasks. That's enough to see how all the pieces fit together. It's nowhere near the whole field. Here's some of what was skipped, roughly in the order they'd probably run into it:
+To be clear about what you just did: you built one small agent, with three tools, on a toy project, and measured it with six tasks. That's enough to see how all the pieces fit together. It's nowhere near the whole field, and I'd hate for anyone to walk away thinking it was. Here's some of what we skipped, roughly in the order you'd probably run into it:
 
 - **Prompt engineering.** Our system prompt is six lines, and we changed one of them. Real agents have long, carefully tested prompts: how to plan, when to ask for help, what to do when stuck, examples of good and bad behavior. Tool descriptions are prompts too, and they're often where the biggest wins are.
 - **Better tools.** Three generic tools is the bare minimum. Claude Code has a dozen purpose-built ones (`Edit`, `Grep`, `Glob`, and so on), and designing tools the model uses reliably is a big part of building a good agent.
@@ -151,9 +151,9 @@ None of this changes the core idea, though. Every one of those is either somethi
 
 ### Step 6: Close the loop
 
-**Runbook (Open):** `level0_watch/README.md`, the first diagram.
+**Open:** `level0_watch/README.md`, the first diagram.
 
-**Say:** everything in this repo fits in that one diagram, plus a box around it. Claude Code is that box with a lot of good engineering inside, and evals are how you find out whether your box is any good.
+Everything in this repo fits in that one diagram, plus a box around it. Claude Code is that box with a lot of good engineering inside, and evals are how you find out whether your box is any good.
 
 ## Takeaways
 
@@ -163,8 +163,6 @@ None of this changes the core idea, though. Every one of those is either somethi
 - **This is also how you'd compare models.** Set `AGENT_MODEL` in `.env` and re-run. Same table, different question. Everyone wants to know "is the new model better for my task?", and this is the only honest way I know to find out.
 
 ## Q&A
-
-Questions the student might ask, with the answer to give.
 
 **I added "never modify test files" to the prompt and the test-editing failure went away. Didn't I just overfit to the eval?**
 Kind of, and that's fine when the eval captures behavior you actually want. The real danger is the bigger version of this: tuning the prompt until the six tasks in this repo pass and then deciding the agent is good. Those six tasks are your eval set, not the world. Keep some tasks held back, add new ones from real failures, and treat a change that helps one task and hurts another as useful information, not noise.

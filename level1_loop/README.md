@@ -2,24 +2,11 @@
 
 **Goal:** a working coding agent in ~70 lines.
 
-## Why this level
+_The commands for this level are in the "Level 1" section of `RUNBOOK.md`. This page explains them. Follow it on your own, or use it to walk someone else through the level._
 
-Level 0 showed you the loop from the outside. You saw requests and results go by, but Claude Code's own code stayed hidden. In this level you write the loop yourself, so nothing is hidden.
+## What we're doing
 
-The thing that surprises most people is how little there is. One API call inside a `while` loop, a check for whether the model asked for a tool, a function that runs the tool, and a list of messages that grows every turn. That's it. There's no planner, no memory store, no special "agent" API. It's the same model you'd chat with; the loop is what turns it into an agent.
-
-**What to expect.** Claude Code fills in about 30 lines of the TODO. Then you run your agent on the same task as level 0, and it fixes the same bug in about five turns. Its output is a lot plainer than Claude Code's: the model's text, plus one line for each tool it asks for. (There's a walkthrough of a real run below.)
-
-It's also rough on purpose. There's no turn limit, no permission check, and every shell command just runs. Don't fix that here (that's what level 2 is for).
-
-> [!WARNING]
-> This agent can do real damage to your computer. `run_shell` hands whatever the model writes straight to your shell, running as you, and no code checks the command first. Something like `rm -rf ~` would go through. On a task like "fix the failing test" that's very unlikely, because the model has no reason to do it, but the model's judgment is the only thing in the way. Stick to the task in this README. If you want to try other tasks, do it in a container or on a machine you don't mind breaking.
-
-**Why it matters.** Once you've written the loop, every agent product gets easier to read. You can ask the same three questions of any of them: what tools does it have, what does it do with the results, and when does it stop?
-
-## What this is
-
-`agent.py` has three tools defined and a function that runs them. The loop itself is a TODO, with the steps spelled out in comments. You hand the TODO to Claude Code, it fills it in, and then you run your agent on the same task from level 0 and compare transcripts.
+`level1_loop/agent.py` has three tools defined and a function that runs them. The loop itself is a TODO, with the steps spelled out in comments. You hand the TODO to Claude Code, it fills in about 30 lines, and then you run your own agent on the same task from level 0 and compare.
 
 ```mermaid
 flowchart TB
@@ -34,28 +21,52 @@ flowchart TB
     R -->|tool_result| L
 ```
 
-## Type this
+## Why
 
-From the repo root, reset the workspace so the test is broken again. Then start Claude Code in the repo root (not in `workspace/` this time):
+Level 0 showed the loop from the outside. You saw requests and results go by, but Claude Code's own code stayed hidden. In this level you write the loop yourself, so nothing is hidden.
 
-```
-python -m harness.workspace
-claude
-```
+The thing that surprises most people is how little there is. One API call inside a `while` loop, a check for whether the model asked for a tool, a function that runs the tool, and a list of messages that grows every turn. That's it. There's no planner, no memory store, no special "agent" API. It's the same model you'd chat with; the loop is what turns it into an agent.
 
-```
-Fill in the TODO in level1_loop/agent.py. Follow the numbered steps in the comment exactly. Don't change anything else in the file.
-```
+Once you've written the loop, every agent product gets easier to read. You can ask the same three questions of any of them: what tools does it have, what does it do with the results, and when does it stop?
 
-When it's done, run your agent:
+## Before you run it: a safety note
 
-```
-python level1_loop/agent.py "Run the tests and fix whatever fails."
-```
+The agent in this level is rough on purpose. There's no turn limit, no permission check, and every shell command just runs. Don't fix that here (that's what level 2 is for).
 
-## What you should see
+> [!WARNING]
+> This agent can do real damage to your computer. `run_shell` hands whatever the model writes straight to your shell, running as you, and no code checks the command first. Something like `rm -rf ~` would go through. On a task like "fix the failing test" that's very unlikely, because the model has no reason to do it, but the model's judgment is the only thing in the way. Stick to the task in the runbook. If you want to try other tasks, do it in a container or on a machine you don't mind breaking.
 
-Pretty much the same story as level 0: run the tests, read the files, write the fix, run the tests again, summarize. The exact formatting depends on what Claude Code wrote for you, since the TODO only asks it to print the model's text and each tool request. Here's a real run, trimmed a bit:
+Read this before you run the agent. It's also the best possible setup for level 2.
+
+## Concepts
+
+### The three parts of `agent.py`
+
+- **`TOOLS`** is a list of three descriptions: `read_file`, `write_file`, `run_shell`. Each has a name, a one-line description, and a schema for its arguments. This is all the model ever learns about the tools. It never sees the Python underneath.
+- **`run_tool()`** is the Python underneath. It takes a tool name and arguments and actually does the thing: reads the file, writes the file, or runs the shell command.
+- **`run_agent()`** is the loop, and it's the TODO.
+
+A tool is nothing more than those first two things: a schema the model sees, and a function your code runs.
+
+### What the loop has to do
+
+The TODO comment lists six steps. Repeat until the model stops asking for tools:
+
+1. Call the API with the model, the system prompt, the tools, and the messages so far.
+2. Append the reply to the messages as the assistant's turn, exactly as returned.
+3. Print any text in the reply, so you can see what the agent is saying.
+4. If the reply didn't ask for a tool (`stop_reason != "tool_use"`), the model is done. Return.
+5. For each tool request in the reply: print it, call `run_tool()`, and collect a `tool_result` carrying the request's id and the output.
+6. Append all the collected results to the messages as one user turn. Then go around again.
+
+Two of those steps have a reason worth saying out loud:
+
+- **Step 2, "exactly as returned."** Current models think before they act, and the thinking comes back as blocks with signatures the API needs to see again on the next request. Rebuild the message from just the text and the next call fails.
+- **Step 6, "all the results in one turn."** The model may ask for several tools in one reply. Every request needs its result, and they all go back together.
+
+### How to read the agent's output
+
+Here's a real run, trimmed a bit. The exact formatting depends on what Claude Code wrote, since the TODO only asks it to print the model's text and each tool request.
 
 ```
 > run_shell {'command': 'python -m pytest 2>&1 | tail -50; ls'}     <- a request
@@ -70,25 +81,114 @@ All 4 tests pass now. ...                                            <- no reque
 I missed two steps in `CLAUDE.md`. ...
 ```
 
-- **A `>` line is a request.** It's your loop printing the tool name and arguments the model asked for, right before `run_tool()` runs it. Same thing as the `⏺` lines in level 0, minus the nice formatting.
-- **You don't see the results.** Your loop runs each tool and sends the output back to the model, but the TODO never asked it to print that output, so it doesn't. The model still sees everything. If you want to see it too, add a `print(output)` after `run_tool()` in step 5. (`solution/agent.py` prints a short `<-` line for each result.)
+- **A `>` line is a request.** It's the loop printing the tool name and arguments the model asked for, right before `run_tool()` runs it. Same thing as the `⏺` lines in level 0, minus the nice formatting.
+- **The results don't show.** The loop runs each tool and sends the output back to the model, but the TODO never asked it to print that output, so it doesn't. The model still sees everything. To see it too, add a `print(output)` after `run_tool()` in step 5. (`solution/agent.py` prints a short `<-` line for each result.)
 - **Plain lines are the model's text.** That includes the summary at the end, which is the reply with no tool request in it.
 
 There's no turn counter here either, so you can't see where one trip around the loop ends and the next begins. Level 2 adds that.
 
-## What to notice
+## The demos
 
-- There's no magic layer. The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
-- `stop_reason != "tool_use"` is the exit condition. The agent decides when it's finished, not you. (What could go wrong with that? Hold that thought for level 2.)
-- Step 2 says to append `response.content` _exactly as returned_. That's because current models think before they act, and the thinking comes back as blocks with signatures the API needs to see again on the next request. If you rebuild the message from just the text, the next call fails. It's also why `max_tokens` is 16000 for what ends up as a one-paragraph reply: the thinking counts.
-- Your agent used `write_file` where Claude Code used `Edit`. Claude Code has a dozen tools tuned for code, and yours has three generic ones. Same loop, better tools.
-- What's missing from this agent? The usual answers: no limit on turns, `run_shell` runs anything with no questions asked, and there's barely a system prompt. All correct, and all level 2.
+| demo | where it is | what it shows |
+|---|---|---|
+| Claude Code fills in the TODO | in the runbook | the whole agent loop is about 30 lines, and an agent can write one |
+| Your own agent fixes the failing test | in the runbook | the same behavior as Claude Code in level 0, from code you can read end to end |
+| `git diff level1_loop/agent.py` | extra, not in the runbook | exactly which lines were added, to walk through against the six steps |
+
+## Walkthrough
+
+### Step 1: Read the file before anything is written
+
+**Open:** `level1_loop/agent.py`, scrolled to the `TODO`.
+
+**Read it top to bottom:** `SYSTEM` (the whole system prompt is one sentence), `TOOLS`, `run_tool()`, then the TODO comment in `run_agent()`.
+
+"The three parts of `agent.py`" above explains what you're looking at. Then read the six TODO steps and connect each one to the level 0 diagram.
+
+**Notice:** `messages = [{"role": "user", "content": task}]`. At the start, the whole conversation is the task you type on the command line.
+
+### Step 2: Start Claude Code in the repo root
+
+**Run:**
+
+```
+python -m harness.workspace
+claude
+```
+
+The reset makes the test fail again. This time Claude Code starts in the repo root, not in `workspace/`, because the file it needs to edit lives in `level1_loop/`.
+
+### Step 3: Have Claude Code write the loop
+
+**Run:** type into Claude Code:
+
+```
+Fill in the TODO in level1_loop/agent.py. Follow the numbered steps in the comment exactly. Don't change anything else in the file.
+```
+
+**You should see:** Claude Code read the file and edit it, replacing the `raise NotImplementedError` with a loop (usually `while True:`).
+
+Notice what just happened. An agent wrote an agent, by following six steps in a comment.
+
+### Step 4: Read what it wrote
+
+**Run:** type `/exit` to leave Claude Code.
+
+**Extra demo, not in the runbook:**
+
+```
+git diff level1_loop/agent.py
+```
+
+**Notice:** find each of the six steps in the new lines. The API call. The `messages.append` with `response.content`. The `stop_reason` check. The loop over blocks that calls `run_tool()`. The single `messages.append` with all the results.
+
+There's no magic layer. The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
+
+### Step 5: Run your agent
+
+Read the warning in "Before you run it" above if you skipped it. Then:
+
+**Run:**
+
+```
+python level1_loop/agent.py "Run the tests and fix whatever fails."
+```
+
+**You should see:** pretty much the same story as level 0: run the tests, read the files, write the fix, run the tests again, summarize. It fixes the same bug in about five turns. The output is a lot plainer than Claude Code's: the model's text, plus one line for each tool it asks for. "How to read the agent's output" above explains each kind of line.
+
+**If the build stalled or the script errors:** run the finished version instead.
+
+```
+python level1_loop/solution/agent.py "Run the tests and fix whatever fails."
+```
+
+### Step 6: Compare with level 0
+
+**Think first:** what did Claude Code do in level 0 that this agent didn't? Some answers:
+
+- It used `Edit` where this one used `write_file`. Claude Code has a dozen tools tuned for code, and this agent has three generic ones. Same loop, better tools.
+- It followed `CLAUDE.md` from the first step. This agent only found the file through `ls`, partway in.
+- It could stop and ask permission before acting.
+
+**Think first:** what's missing from this agent? (The usual answers: no limit on turns, `run_shell` runs anything with no questions asked, and there's barely a system prompt. All correct, and all level 2.)
+
+## Takeaways
+
+- **There's no magic layer.** The `while True` is all it takes to turn the model into an agent. The model is stateless, so the `messages` list is the only memory it has, and it grows every turn.
+- **`stop_reason != "tool_use"` is the exit condition.** The agent decides when it's finished, not you. (What could go wrong with that? Hold that thought for level 2.)
+- **Append `response.content` exactly as returned.** Current models think before they act, and the thinking comes back as blocks with signatures the API needs to see again on the next request. It's also why `max_tokens` is 16000 for what ends up as a one-paragraph reply: the thinking counts.
+- **Same loop, better tools.** This agent used `write_file` where Claude Code used `Edit`.
+- **A tool is a schema plus a function.** The model sees the schema. Your code runs the function.
+- **This agent is unguarded.** No turn limit, no permission check, barely a system prompt. Level 2 adds all three.
 
 ## If the build stalls
 
 `solution/agent.py` is the finished version. Run that instead, and diff it against `agent.py` to see what Claude Code was about to write.
 
-## Questions you might have
+## Q&A
+
+**Could this agent run anything in my shell? Like delete everything?**
+Yes. `run_shell` passes whatever the model writes to `subprocess.run(..., shell=True)`, as you, with no check in between. The working directory is `workspace/`, but that's only where the command starts; `cd ..` or an absolute path reaches anything your user account can. `read_file` and `write_file` aren't confined in this level either. On this task the model has no reason to do harm, and its judgment is the only protection. Level 2 puts code in that gap.
 
 **What prompt actually gets sent to the model?**
 Three things, all set in `agent.py`. First, the system prompt, which is one hard-coded line near the top:
@@ -116,7 +216,7 @@ That's the difference between instructions in the context from the start and ins
 Every request costs a full trip around the loop, so models tend to bundle things into one shell command. Run the tests, and while you're at it, list the files. It's a reasonable move, and it's also why `run_shell` is the most powerful (and most dangerous) tool here: one request can do a lot.
 
 **What if the model asks for two tools at once?**
-It can, and it does. The three `read_file` lines in the run above most likely arrived in one reply (level 2 prints turn numbers, and there they show up together). All of the `tool_result` blocks have to go back in a single user message, in any order. Miss one and the API returns a 400 error. That's what step 6 of the TODO is about. [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), [Parallel tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use)
+It can, and it does. The three `read_file` lines in the sample run most likely arrived in one reply (level 2 prints turn numbers, and there they show up together). All of the `tool_result` blocks have to go back in a single user message, in any order. Miss one and the API returns a 400 error. That's what step 6 of the TODO is about. [Handle tool calls](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls), [Parallel tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use)
 
 **Why does the agent resend the whole conversation every turn?**
 Because the API is stateless. Every request is the full transcript: system prompt, tools, and every message so far. That's why the `messages` list grows and why each turn costs a bit more than the last. Eventually the context fills up, too (Claude Code summarizes old turns when that happens). Level 2 adds prompt caching, which takes care of most of the cost. [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
